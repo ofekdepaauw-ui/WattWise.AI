@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  nextjs:
+    name: Next.js Build & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+      - name: Build Next.js app
+        run: npm run build
+      - name: Run ESLint
+        id: lint
+        run: |
+          set +e
+          npm run lint > lint-output.txt 2>&1
+          EXIT_CODE=$?
+          set -e
+          cat lint-output.txt
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+      - name: Comment ESLint errors on PR
+        if: github.event_name == 'pull_request' && steps.lint.outputs.exit_code != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### ESLint Output"
+            echo '```text'
+            tail -n 120 lint-output.txt
+            echo '```'
+          } > lint-comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file lint-comment.md
+      - name: Fail if ESLint failed
+        if: steps.lint.outputs.exit_code != '0'
+        run: exit 1
+
+  ml-and-eval:
+    name: ML Training & Dry-Run Eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ML dependencies
+        run: pip install -r ml/requirements.txt
+      - name: Train & benchmark ML models
+        run: python ml/train_model.py | tee train-output.txt
+      - name: Print generated mlModelStats.json
+        run: cat src/lib/mlModelStats.json
+      - name: Run benchmark dry-run & FastAPI smoke test
+        run: python benchmarks/eval.py --mode dry-run | tee eval-output.txt
+      - name: Comment ML benchmark results on PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Verified ML Benchmark & FastAPI Dry-Run"
+            echo '```text'
+            cat eval-output.txt
+            echo '```'
+            echo "#### Generated \`src/lib/mlModelStats.json\`"
+            echo '```json'
+            cat src/lib/mlModelStats.json
+            echo '```'
+          } > ml-comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file ml-comment.md

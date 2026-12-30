@@ -10,6 +10,12 @@ interface TransparencyPanelProps {
   modelsUsed: string[];
   tavilySources: string[];
   darkMode: boolean;
+  currency?: string;
+  tokenUsage?: {
+    promptTokens: number;
+    completionTokens: number;
+    estimatedCostUsd: number;
+  };
 }
 
 function parseSource(source: string): { title: string; url: string | null } {
@@ -23,8 +29,15 @@ export default function TransparencyPanel({
   modelsUsed,
   tavilySources,
   darkMode,
+  currency = "$",
+  tokenUsage,
 }: TransparencyPanelProps) {
   const [open, setOpen] = useState(true);
+
+  const costLabel =
+    tokenUsage && tokenUsage.estimatedCostUsd > 0
+      ? `$${tokenUsage.estimatedCostUsd.toFixed(5)} measured`
+      : "~$0.0028 est. / bill";
 
   const cardClass = darkMode
     ? "border-zinc-800 bg-[#11181c] text-zinc-100"
@@ -50,7 +63,7 @@ export default function TransparencyPanel({
               />
             </h3>
             <p className={`text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
-              Auditable AI &amp; ML stack • Est. cost ~$0.0028 per bill
+              Auditable AI &amp; ML stack • {costLabel} ({currency} report)
             </p>
           </div>
         </div>
@@ -70,14 +83,18 @@ export default function TransparencyPanel({
                 <BarChart3 className="h-3.5 w-3.5" /> Forecaster R²
               </div>
               <div className="mt-1 font-mono text-lg font-black">{mlStats.forecaster.r2}</div>
-              <div className="text-[10px] opacity-60">{mlStats.forecaster.algorithm}</div>
+              <div className="text-[10px] opacity-60">
+                vs Linear {mlStats.forecaster.baselineLinearR2}
+              </div>
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-teal-600">
                 Forecast MAE
               </div>
               <div className="mt-1 font-mono text-lg font-black">${mlStats.forecaster.mae}</div>
-              <div className="text-[10px] opacity-60">Mean absolute error</div>
+              <div className="text-[10px] opacity-60">
+                vs Linear ${mlStats.forecaster.baselineLinearMae}
+              </div>
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600">

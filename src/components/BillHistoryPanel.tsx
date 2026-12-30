@@ -24,14 +24,27 @@ export default function BillHistoryPanel({
 }: BillHistoryPanelProps) {
   if (history.length === 0) return null;
 
-  const totalAnnualFound = history.reduce(
+  const activeCurrency = history[0].result.currency;
+  const seenKeys = new Set<string>();
+  const uniqueSameCurrency = history.filter((item) => {
+    if (item.result.currency !== activeCurrency) return false;
+    const key = `${item.result.bill.provider}|${item.result.bill.period}|${item.result.bill.totalAmount}`;
+    if (seenKeys.has(key)) return false;
+    seenKeys.add(key);
+    return true;
+  });
+
+  const totalAnnualFound = uniqueSameCurrency.reduce(
     (sum, item) => sum + item.result.annualSavings,
     0
   );
 
-  // Detect rate creep between the 2 most recent audits
+  // Detect rate creep between the 2 most recent audits ONLY when currencies match
   let rateCreepPct: number | null = null;
-  if (history.length >= 2) {
+  if (
+    history.length >= 2 &&
+    history[0].result.currency === history[1].result.currency
+  ) {
     const latestRate = history[0].result.bill.ratePerKwh;
     const prevRate = history[1].result.bill.ratePerKwh;
     if (prevRate > 0 && latestRate > prevRate) {

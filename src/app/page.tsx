@@ -45,6 +45,8 @@ import {
   Activity,
   Gauge,
   X,
+  ShieldCheck,
+  TrendingUp,
 } from "lucide-react";
 import { SAMPLE_BILLS } from "@/lib/sampleBills";
 import type { AnalysisResult } from "@/app/api/analyze/route";
@@ -54,6 +56,8 @@ import TransparencyPanel from "@/components/TransparencyPanel";
 import AskAssistant from "@/components/AskAssistant";
 import InfoTip from "@/components/InfoTip";
 import BillHistoryPanel, { SavedAudit } from "@/components/BillHistoryPanel";
+import VisualEvidenceOverlay, { EvidenceBox } from "@/components/VisualEvidenceOverlay";
+import PrivacyRedactorModal from "@/components/PrivacyRedactorModal";
 
 type TabId = "overview" | "fees" | "simulator" | "action";
 
@@ -72,6 +76,14 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "action", label: "Dispute & Sources", icon: Send },
 ];
 
+function createSavedAudit(auditResult: AnalysisResult): SavedAudit {
+  return {
+    id: `${Date.now()}-${auditResult.bill.id}`,
+    savedAt: new Date().toLocaleDateString(),
+    result: auditResult,
+  };
+}
+
 export default function Home() {
   const [uploadedName, setUploadedName] = useState<string | null>(null);
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
@@ -82,6 +94,13 @@ export default function Home() {
   const [meterPreviewUrl, setMeterPreviewUrl] = useState<string | null>(null);
   const [meterBase64, setMeterBase64] = useState<string | null>(null);
   const [meterMime, setMeterMime] = useState<string>("image/jpeg");
+  const [redactBeforeUpload, setRedactBeforeUpload] = useState(false);
+  const [pendingRedaction, setPendingRedaction] = useState<{
+    dataUrl: string;
+    mimeType: string;
+    fileName: string;
+  } | null>(null);
+  const [emailLang, setEmailLang] = useState<"en" | "he">("en");
 
   const [loading, setLoading] = useState(false);
   const [activeStep, setActiveStep] = useState(-1);
@@ -103,24 +122,23 @@ export default function Home() {
   const meterInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const savedTheme = window.localStorage.getItem("wattwise-theme");
-    if (savedTheme === "dark") setDarkMode(true);
-    if (savedTheme === "light") setDarkMode(false);
+    const timer = window.setTimeout(() => {
+      const savedTheme = window.localStorage.getItem("wattwise-theme");
+      if (savedTheme === "dark") setDarkMode(true);
+      if (savedTheme === "light") setDarkMode(false);
 
-    try {
-      const savedHist = window.localStorage.getItem("wattwise-history");
-      if (savedHist) setHistory(JSON.parse(savedHist));
-    } catch {
-      // Ignore corrupt storage
-    }
+      try {
+        const savedHist = window.localStorage.getItem("wattwise-history");
+        if (savedHist) setHistory(JSON.parse(savedHist));
+      } catch {
+        // Ignore corrupt storage
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   function saveToHistory(auditResult: AnalysisResult) {
-    const entry: SavedAudit = {
-      id: `${Date.now()}-${auditResult.bill.id}`,
-      savedAt: new Date().toLocaleDateString(),
-      result: auditResult,
-    };
+    const entry = createSavedAudit(auditResult);
     setHistory((prev) => {
       const next = [entry, ...prev].slice(0, 12);
       try {
@@ -170,6 +188,7 @@ export default function Home() {
     setPdfMetaLabel(null);
     setExcludedFees([]);
     setCustomEmail("");
+    setEmailLang("en");
     setShowChecks(false);
     setShowTrace(false);
     setErrorMsg(null);
@@ -179,9 +198,22 @@ export default function Home() {
   function hydrateAudit(audit: AnalysisResult) {
     setResult(audit);
     setExcludedFees([]);
+    setEmailLang("en");
     setCustomEmail(audit.disputeEmail);
     setShowChecks(false);
     setShowTrace(false);
+  }
+
+  function getPreviousBillPayload() {
+    if (history.length === 0) return undefined;
+    const latest = history[0].result;
+    return {
+      provider: latest.bill.provider,
+      period: latest.bill.period,
+      currency: latest.currency,
+      ratePerKwh: latest.bill.ratePerKwh,
+      totalAmount: latest.bill.totalAmount,
+    };
   }
 
   function handleMeterFile(file: File | undefined) {
@@ -214,6 +246,7 @@ export default function Home() {
 
     const stopTicker = startPipelineTicker();
     try {
+      const previousBill = getPreviousBillPayload();
       const [res] = await Promise.all([
         fetch("/api/analyze", {
           method: "POST",
@@ -221,6 +254,7 @@ export default function Home() {
           body: JSON.stringify({
             billId,
             ...(meterBase64 ? { meterBase64, meterMime } : {}),
+            ...(previousBill ? { previousBill } : {}),
           }),
         }),
         new Promise((r) => setTimeout(r, 900)),
@@ -258,6 +292,7 @@ export default function Home() {
 
     const stopTicker = startPipelineTicker();
     try {
+      const previousBill = getPreviousBillPayload();
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -266,6 +301,7 @@ export default function Home() {
           imageMime: mimeType,
           fileName: displayFileName,
           ...(meterBase64 ? { meterBase64, meterMime } : {}),
+          ...(previousBill ? { previousBill } : {}),
         }),
       });
       const data = await res.json();
@@ -308,6 +344,16 @@ export default function Home() {
             converted.totalPages === 1 ? "page" : "pages"
           })`
         );
+        if (redactBeforeUpload) {
+          setLoading(false);
+          setActiveStep(-1);
+          setPendingRedaction({
+            dataUrl: converted.dataUrl,
+            mimeType: "image/jpeg",
+            fileName: file.name,
+          });
+          return;
+        }
         await submitImagePayload(converted.dataUrl, "image/jpeg", file.name);
       } catch {
         setLoading(false);
@@ -328,9 +374,51 @@ export default function Home() {
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = String(reader.result || "");
-      await submitImagePayload(dataUrl, file.type || "image/png", file.name);
+      const mimeType = file.type || "image/png";
+      if (redactBeforeUpload) {
+        setPendingRedaction({ dataUrl, mimeType, fileName: file.name });
+        return;
+      }
+      await submitImagePayload(dataUrl, mimeType, file.name);
     };
     reader.readAsDataURL(file);
+  }
+
+  function buildEmailWithFees(
+    audit: AnalysisResult,
+    nextExcluded: string[],
+    lang: "en" | "he"
+  ): string {
+    const sym = audit.currency || "$";
+    const activeItems = audit.bill.lineItems.filter(
+      (i) => i.disputable && !nextExcluded.includes(i.label)
+    );
+    const totalDisputed = activeItems.reduce((s, i) => s + i.amount, 0);
+    const listBlock =
+      activeItems.length > 0
+        ? activeItems
+            .map((i) => `- ${i.label}: ${sym}${i.amount.toFixed(2)}`)
+            .join("\n")
+        : "- (Rate comparison review only)";
+
+    const meter = audit.meterCrossCheck;
+    const isOverbilled = meter?.status === "overbilled";
+
+    if (lang === "he") {
+      const serialLine = meter?.meterSerialOnBill
+        ? ` (מס׳ מונה: ${meter.meterSerialOnBill})`
+        : "";
+      if (isOverbilled && meter) {
+        return `נושא: בקשה דחופה לתיקון קריאת מונה וחשבון חשמל${serialLine}\n\nשלום לצוות שירות הלקוחות של ${audit.bill.provider},\n\nאבקש לבצע תיקון לחשבון החשמל שלי לתקופת ${audit.bill.period} על סך ${sym}${audit.bill.totalAmount.toFixed(2)}.\n\nבחשבון מופיעה קריאה מוערכת (הערכה) של ${meter.billedReadingKwh.toLocaleString()} קוט"ש, בעוד שצילום המונה הפיזי (${meter.meterType}) מראה קריאה בפועל של ${meter.actualMeterReadingKwh.toLocaleString()} קוט"ש — פער של ${meter.discrepancyKwh} קוט"ש (כ-${sym}${meter.estimatedOverchargeAmount.toFixed(2)} חיוב יתר).\n\nבנוסף, אבקש לבדוק ולהסיר חיובים אופציונליים בסך ${sym}${totalDisputed.toFixed(2)}:\n${listBlock}\n\nאודה להפקת חשבון מתוקן בהתאם לקריאת המונה בפועל ולאישור בכתב.\n\nבברכה,\n[שמך המלא]`;
+      }
+      return `נושא: בקשה לבדיקת חיובים והצעת תעריף חשמל מוזל${serialLine}\n\nשלום לצוות שירות הלקוחות של ${audit.bill.provider},\n\nלאחר בדיקת חשבון החשמל שלי לתקופת ${audit.bill.period} על סך ${sym}${audit.bill.totalAmount.toFixed(2)} עבור ${audit.bill.kwhUsed} קוט"ש, אבקש לבדוק את התעריף (${sym}${audit.bill.ratePerKwh.toFixed(2)}/קוט"ש) ואת החיובים האופציונליים בסך ${sym}${totalDisputed.toFixed(2)}:\n${listBlock}\n\nאשמח לקבל בכתב הצעה לתעריף קבוע ללא עמלות יציאה.\n\nבברכה,\n[שמך המלא]`;
+    }
+
+    if (isOverbilled && meter) {
+      return `Subject: Formal Meter Reading Correction & Billing Adjustment Request${meter.meterSerialOnBill ? ` (Meter #${meter.meterSerialOnBill})` : ""}\n\nHello ${audit.bill.provider} Billing Team,\n\nI am writing to request an immediate correction to my ${audit.bill.period} electricity statement totaling ${sym}${audit.bill.totalAmount.toFixed(2)}.\n\nMy statement reflects a billed reading of ${meter.billedReadingKwh.toLocaleString()} kWh, whereas my physical ${meter.meterType} currently reads ${meter.actualMeterReadingKwh.toLocaleString()} kWh—an overstatement of ${meter.discrepancyKwh} kWh (approximately ${sym}${meter.estimatedOverchargeAmount.toFixed(2)} at ${sym}${audit.bill.ratePerKwh.toFixed(3)}/kWh). I have a timestamped photo of my physical meter available to attach.\n\nAdditionally, please review these flagged line items totaling ${sym}${totalDisputed.toFixed(2)}:\n${listBlock}\n\nPlease issue a corrected invoice based on my actual meter reading and confirm the adjustment in writing.\n\nThank you,\n[Your Name]`;
+    }
+
+    return `Subject: Account Billing Review & Request to Remove Optional Fees\n\nHello ${audit.bill.provider} Billing Team,\n\nI recently reviewed my ${audit.bill.period} electricity statement totaling ${sym}${audit.bill.totalAmount.toFixed(2)} for ${audit.bill.kwhUsed} kWh. I noticed my rate (${sym}${audit.bill.ratePerKwh.toFixed(2)}/kWh) is above comparable fixed offers, along with ${sym}${totalDisputed.toFixed(2)} in flagged charges:\n${listBlock}\n\nPlease confirm which optional fees can be removed and share your lowest available fixed-rate tariff.\n\nThank you,\n[Your Name]`;
   }
 
   function toggleFee(label: string) {
@@ -339,22 +427,7 @@ export default function Home() {
       const next = prev.includes(label)
         ? prev.filter((item) => item !== label)
         : [...prev, label];
-
-      const sym = result.currency || "$";
-      const activeItems = result.bill.lineItems.filter(
-        (i) => i.disputable && !next.includes(i.label)
-      );
-      const totalDisputed = activeItems.reduce((s, i) => s + i.amount, 0);
-      const listBlock =
-        activeItems.length > 0
-          ? activeItems
-              .map((i) => `- ${i.label}: ${sym}${i.amount.toFixed(2)}`)
-              .join("\n")
-          : "- (Rate comparison review only)";
-
-      setCustomEmail(
-        `Subject: Account Billing Review & Request to Remove Optional Fees\n\nHello ${result.bill.provider} Billing Team,\n\nI recently reviewed my ${result.bill.period} electricity statement totaling ${sym}${result.bill.totalAmount.toFixed(2)} for ${result.bill.kwhUsed} kWh. I noticed my rate (${sym}${result.bill.ratePerKwh.toFixed(2)}/kWh) is above comparable fixed offers, along with ${sym}${totalDisputed.toFixed(2)} in flagged charges:\n${listBlock}\n\nPlease confirm which optional fees can be removed and share your lowest available fixed-rate tariff.\n\nThank you,\n[Your Name]`
-      );
+      setCustomEmail(buildEmailWithFees(result, next, emailLang));
       return next;
     });
   }
@@ -606,6 +679,25 @@ export default function Home() {
                   <span className="mt-4 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition group-hover:bg-emerald-700">
                     Choose PDF or Image
                   </span>
+                  <label
+                    onClick={(e) => e.stopPropagation()}
+                    className={`mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                      redactBeforeUpload
+                        ? "border-emerald-600 bg-emerald-600/10 text-emerald-600"
+                        : darkMode
+                        ? "border-zinc-700 bg-zinc-900 text-zinc-300"
+                        : "border-zinc-200 bg-stone-50 text-zinc-600"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={redactBeforeUpload}
+                      onChange={(e) => setRedactBeforeUpload(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-emerald-600"
+                    />
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Blur Private Info
+                  </label>
                 </div>
 
                 {/* Optional Multi-Image Physical Meter Photo */}
@@ -712,7 +804,8 @@ export default function Home() {
                           darkMode ? "bg-zinc-800 text-zinc-100" : "bg-stone-100 text-zinc-900"
                         }`}
                       >
-                        ${bill.totalAmount.toFixed(2)}
+                        {bill.currency || "$"}
+                        {bill.totalAmount.toFixed(2)}
                       </span>
                       <ArrowRight className="h-4 w-4 text-emerald-600" />
                     </div>
@@ -863,12 +956,16 @@ export default function Home() {
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                           meterCheck.status === "overbilled"
                             ? "bg-rose-500/15 text-rose-500"
+                            : meterCheck.status === "unreadable"
+                            ? "bg-amber-500/20 text-amber-600"
                             : "bg-emerald-600/15 text-emerald-600"
                         }`}
                       >
                         <Gauge className="h-3.5 w-3.5" />
                         {meterCheck.status === "overbilled"
                           ? `Meter Overbill: ${meterCheck.discrepancyKwh} kWh`
+                          : meterCheck.status === "unreadable"
+                          ? "Meter Unreadable"
                           : "Meter Verified"}
                       </span>
                     )}
@@ -932,10 +1029,41 @@ export default function Home() {
                     darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-70">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider opacity-70">
                     <span>Agent Execution Trace</span>
-                    <span className="font-mono">Total: {result.totalDurationMs}ms</span>
+                    <div className="flex flex-wrap items-center gap-3 font-mono">
+                      {result.tokenUsage && (
+                        <span className="text-teal-600">
+                          {(
+                            result.tokenUsage.promptTokens +
+                            result.tokenUsage.completionTokens
+                          ).toLocaleString()}{" "}
+                          tok • ${result.tokenUsage.estimatedCostUsd.toFixed(5)}
+                        </span>
+                      )}
+                      <span>Total: {result.totalDurationMs}ms</span>
+                    </div>
                   </div>
+                  {result.repairDiff && (
+                    <div
+                      className={`rounded-lg border px-3 py-2 text-xs ${
+                        result.repairDiff.improved
+                          ? "border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-300"
+                          : "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                      }`}
+                    >
+                      <span className="font-bold">
+                        {result.repairDiff.improved
+                          ? "Auto-Repair Verified Improvement:"
+                          : "Auto-Repair Checked (Kept Pass 1):"}
+                      </span>{" "}
+                      Line-item sum {sym}
+                      {result.repairDiff.beforeSum.toFixed(2)} → {sym}
+                      {result.repairDiff.afterSum.toFixed(2)} (delta {sym}
+                      {Math.abs(result.repairDiff.beforeDelta).toFixed(2)} → {sym}
+                      {Math.abs(result.repairDiff.afterDelta).toFixed(2)})
+                    </div>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-2">
                     {trace.map((step) => (
                       <div
@@ -972,6 +1100,13 @@ export default function Home() {
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {result.driftAlert && (
+                <div className="mt-4 flex items-center gap-2 rounded-xl border border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  <TrendingUp className="h-4 w-4 shrink-0" />
+                  <span>{result.driftAlert.message}</span>
                 </div>
               )}
 
@@ -1115,6 +1250,10 @@ export default function Home() {
                           ? darkMode
                             ? "border-rose-500/50 bg-rose-950/20"
                             : "border-rose-200 bg-rose-50/60"
+                          : meterCheck.status === "unreadable"
+                          ? darkMode
+                            ? "border-amber-500/50 bg-amber-950/20"
+                            : "border-amber-200 bg-amber-50/60"
                           : cardClass
                       }`}
                     >
@@ -1125,19 +1264,73 @@ export default function Home() {
                             Physical Meter vs. Utility Bill Cross-Check
                           </h3>
                         </div>
-                        <span className="rounded-full bg-[#053b2c] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
-                          {meterCheck.meterType}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              meterCheck.readingBasis === "estimated"
+                                ? "bg-amber-500/20 text-amber-600"
+                                : meterCheck.readingBasis === "actual"
+                                ? "bg-emerald-600/15 text-emerald-600"
+                                : "bg-zinc-500/15 text-zinc-500"
+                            }`}
+                          >
+                            {meterCheck.readingBasis === "estimated"
+                              ? "Estimated (הערכה)"
+                              : meterCheck.readingBasis === "actual"
+                              ? "Actual (קריאה)"
+                              : "Basis Unknown"}
+                          </span>
+                          {meterCheck.meterSerialOnBill && (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold ${
+                                meterCheck.serialMatch === false
+                                  ? "bg-rose-500/15 text-rose-500"
+                                  : meterCheck.serialMatch === true
+                                  ? "bg-emerald-600/15 text-emerald-600"
+                                  : "bg-zinc-500/15 text-zinc-500"
+                              }`}
+                            >
+                              {meterCheck.serialMatch === true
+                                ? `Serial Match: ${meterCheck.meterSerialOnBill}`
+                                : meterCheck.serialMatch === false
+                                ? `Serial Mismatch: ${meterCheck.meterSerialOnBill}`
+                                : `Serial: ${meterCheck.meterSerialOnBill}`}
+                            </span>
+                          )}
+                          <span className="rounded-full bg-[#053b2c] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                            {meterCheck.meterType}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="grid gap-4 md:grid-cols-12">
                         {meterPreviewUrl && (
-                          <div className="overflow-hidden rounded-xl border border-zinc-700/30 bg-black/5 md:col-span-4">
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img
-                              src={meterPreviewUrl}
+                          <div className="md:col-span-4">
+                            <VisualEvidenceOverlay
+                              imageUrl={meterPreviewUrl}
                               alt="Uploaded physical electric meter"
-                              className="max-h-44 w-full object-contain"
+                              maxHeightClass="max-h-44"
+                              darkMode={darkMode}
+                              boxes={
+                                meterCheck.meterDisplayBbox
+                                  ? [
+                                      {
+                                        label: "Meter Display",
+                                        amount:
+                                          meterCheck.actualMeterReadingKwh > 0
+                                            ? `${meterCheck.actualMeterReadingKwh.toLocaleString()} kWh`
+                                            : "Unreadable",
+                                        bbox: meterCheck.meterDisplayBbox,
+                                        variant:
+                                          meterCheck.status === "overbilled"
+                                            ? "danger"
+                                            : meterCheck.status === "unreadable"
+                                            ? "warning"
+                                            : "ok",
+                                      },
+                                    ]
+                                  : []
+                              }
                             />
                           </div>
                         )}
@@ -1167,8 +1360,16 @@ export default function Home() {
                               <div className="text-[10px] font-bold uppercase opacity-60">
                                 Physical Meter
                               </div>
-                              <div className="mt-1 font-mono text-base font-black text-emerald-600">
-                                {meterCheck.actualMeterReadingKwh.toLocaleString()} kWh
+                              <div
+                                className={`mt-1 font-mono text-base font-black ${
+                                  meterCheck.status === "unreadable"
+                                    ? "text-amber-600"
+                                    : "text-emerald-600"
+                                }`}
+                              >
+                                {meterCheck.status === "unreadable"
+                                  ? "Unreadable"
+                                  : `${meterCheck.actualMeterReadingKwh.toLocaleString()} kWh`}
                               </div>
                             </div>
                             <div
@@ -1183,11 +1384,14 @@ export default function Home() {
                                 className={`mt-1 font-mono text-base font-black ${
                                   meterCheck.status === "overbilled"
                                     ? "text-rose-500"
+                                    : meterCheck.status === "unreadable"
+                                    ? "text-amber-600"
                                     : "text-emerald-600"
                                 }`}
                               >
-                                {meterCheck.discrepancyKwh > 0 ? "+" : ""}
-                                {meterCheck.discrepancyKwh} kWh
+                                {meterCheck.status === "unreadable"
+                                  ? "—"
+                                  : `${meterCheck.discrepancyKwh > 0 ? "+" : ""}${meterCheck.discrepancyKwh} kWh`}
                                 {meterCheck.estimatedOverchargeAmount > 0 && (
                                   <span className="block font-sans text-xs font-semibold">
                                     (~{sym}
@@ -1221,14 +1425,22 @@ export default function Home() {
                         )}
                       </div>
                       <div className="grid gap-5 md:grid-cols-2">
-                        <div className="overflow-hidden rounded-xl border border-zinc-700/30 bg-black/5">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={uploadedPreviewUrl}
-                            alt="Uploaded electricity bill preview"
-                            className="max-h-72 w-full object-contain"
-                          />
-                        </div>
+                        <VisualEvidenceOverlay
+                          imageUrl={uploadedPreviewUrl}
+                          alt="Uploaded electricity bill preview"
+                          maxHeightClass="max-h-72"
+                          darkMode={darkMode}
+                          boxes={result.bill.lineItems
+                            .filter((item): item is typeof item & { bbox: [number, number, number, number] } =>
+                              Boolean(item.bbox)
+                            )
+                            .map((item): EvidenceBox => ({
+                              label: item.label,
+                              amount: `${sym}${item.amount.toFixed(2)}`,
+                              bbox: item.bbox,
+                              variant: item.disputable ? "danger" : "ok",
+                            }))}
+                        />
                         <div className="grid grid-cols-2 gap-3 text-sm">
                           {[
                             ["Provider", result.bill.provider],
@@ -1477,9 +1689,61 @@ export default function Home() {
                         Editable Dispute &amp; Meter Correction Email
                       </div>
                       <div className="flex flex-wrap items-center gap-2 print:hidden">
+                        {result.hebrewDisputeEmail && (
+                          <div
+                            className={`inline-flex rounded-full border p-0.5 text-xs font-bold ${
+                              darkMode
+                                ? "border-zinc-700 bg-zinc-900"
+                                : "border-zinc-300 bg-stone-100"
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEmailLang("en");
+                                setCustomEmail(
+                                  excludedFees.length > 0
+                                    ? buildEmailWithFees(result, excludedFees, "en")
+                                    : result.disputeEmail
+                                );
+                              }}
+                              className={`rounded-full px-3 py-1 transition ${
+                                emailLang === "en"
+                                  ? "bg-[#053b2c] text-white"
+                                  : "opacity-70 hover:opacity-100"
+                              }`}
+                            >
+                              English
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEmailLang("he");
+                                setCustomEmail(
+                                  excludedFees.length > 0
+                                    ? buildEmailWithFees(result, excludedFees, "he")
+                                    : result.hebrewDisputeEmail || result.disputeEmail
+                                );
+                              }}
+                              className={`rounded-full px-3 py-1 transition ${
+                                emailLang === "he"
+                                  ? "bg-[#053b2c] text-white"
+                                  : "opacity-70 hover:opacity-100"
+                              }`}
+                            >
+                              עברית
+                            </button>
+                          </div>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setCustomEmail(result.disputeEmail)}
+                          onClick={() =>
+                            setCustomEmail(
+                              emailLang === "he" && result.hebrewDisputeEmail
+                                ? result.hebrewDisputeEmail
+                                : result.disputeEmail
+                            )
+                          }
                           className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
                             darkMode
                               ? "border-zinc-700 hover:bg-zinc-800"
@@ -1510,6 +1774,7 @@ export default function Home() {
                       </div>
                     </div>
                     <textarea
+                      dir={emailLang === "he" ? "rtl" : "ltr"}
                       value={customEmail}
                       onChange={(e) => setCustomEmail(e.target.value)}
                       rows={13}
@@ -1526,6 +1791,8 @@ export default function Home() {
                     modelsUsed={result.modelsUsed}
                     tavilySources={result.tavilySources}
                     darkMode={darkMode}
+                    currency={sym}
+                    tokenUsage={result.tokenUsage}
                   />
                 </motion.div>
               )}
@@ -1533,11 +1800,29 @@ export default function Home() {
 
             {/* Floating On-Topic AI Assistant */}
             <div className="print:hidden">
-              <AskAssistant result={result} darkMode={darkMode} />
+              <AskAssistant
+                key={`${result.bill.id}-${result.totalDurationMs}`}
+                result={result}
+                darkMode={darkMode}
+              />
             </div>
           </motion.div>
         )}
       </div>
+
+      {pendingRedaction && (
+        <PrivacyRedactorModal
+          imageDataUrl={pendingRedaction.dataUrl}
+          fileName={pendingRedaction.fileName}
+          darkMode={darkMode}
+          onCancel={() => setPendingRedaction(null)}
+          onConfirm={(redactedDataUrl) => {
+            const { fileName } = pendingRedaction;
+            setPendingRedaction(null);
+            void submitImagePayload(redactedDataUrl, "image/jpeg", fileName);
+          }}
+        />
+      )}
     </main>
   );
 }

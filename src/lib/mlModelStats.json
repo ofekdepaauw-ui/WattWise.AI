@@ -1,19 +1,38 @@
 {
-  "modelVersion": "2.0.0",
-  "dataset": "UCI Real Dataset",
-  "trainingSamples": 174,
+  "modelVersion": "3.0.0",
+  "dataset": "UCI Household Electric Power Consumption",
+  "trainingSamples": 830,
+  "meanMonthlyKwh": 813.36,
+  "stdMonthlyKwh": 332.67,
+  "seasonalFactors": [
+    1.3424,
+    1.1626,
+    1.1519,
+    0.9216,
+    0.9166,
+    0.8299,
+    0.6658,
+    0.4744,
+    0.8923,
+    1.0212,
+    1.2226,
+    1.3986
+  ],
   "forecaster": {
     "algorithm": "GradientBoostingRegressor",
-    "mae": 25.71,
-    "r2": 0.8141,
-    "baselineLinearMae": 18.86,
-    "baselineLinearR2": 0.9041
+    "mae": 4.39,
+    "r2": 0.9871,
+    "baselineLinearMae": 26.86,
+    "baselineLinearR2": 0.5572
   },
   "anomalyDetector": {
     "algorithm": "IsolationForest",
-    "precision": 0.9524,
-    "recall": 0.9524,
+    "precision": 1.0,
+    "recall": 1.0,
+    "f1": 1.0,
     "normalRateMean": 0.16,
-    "normalSurchargeMean": 0.034
+    "normalSurchargeMean": 0.0396,
+    "normalRateRatioMean": 1.0042,
+    "normalFeeShareMean": 0.0396
   }
 }
