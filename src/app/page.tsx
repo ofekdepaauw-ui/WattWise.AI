@@ -76,6 +76,14 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "action", label: "Dispute & Sources", icon: Send },
 ];
 
+function createSavedAudit(auditResult: AnalysisResult): SavedAudit {
+  return {
+    id: `${Date.now()}-${auditResult.bill.id}`,
+    savedAt: new Date().toLocaleDateString(),
+    result: auditResult,
+  };
+}
+
 export default function Home() {
   const [uploadedName, setUploadedName] = useState<string | null>(null);
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
@@ -114,24 +122,23 @@ export default function Home() {
   const meterInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const savedTheme = window.localStorage.getItem("wattwise-theme");
-    if (savedTheme === "dark") setDarkMode(true);
-    if (savedTheme === "light") setDarkMode(false);
+    const timer = window.setTimeout(() => {
+      const savedTheme = window.localStorage.getItem("wattwise-theme");
+      if (savedTheme === "dark") setDarkMode(true);
+      if (savedTheme === "light") setDarkMode(false);
 
-    try {
-      const savedHist = window.localStorage.getItem("wattwise-history");
-      if (savedHist) setHistory(JSON.parse(savedHist));
-    } catch {
-      // Ignore corrupt storage
-    }
+      try {
+        const savedHist = window.localStorage.getItem("wattwise-history");
+        if (savedHist) setHistory(JSON.parse(savedHist));
+      } catch {
+        // Ignore corrupt storage
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   function saveToHistory(auditResult: AnalysisResult) {
-    const entry: SavedAudit = {
-      id: `${Date.now()}-${auditResult.bill.id}`,
-      savedAt: new Date().toLocaleDateString(),
-      result: auditResult,
-    };
+    const entry = createSavedAudit(auditResult);
     setHistory((prev) => {
       const next = [entry, ...prev].slice(0, 12);
       try {
