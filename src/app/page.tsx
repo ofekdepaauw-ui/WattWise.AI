@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ResponsiveContainer,
@@ -17,11 +17,11 @@ import {
   TrendingDown,
   Volume2,
   VolumeX,
-  Contrast,
+  Moon,
+  Sun,
   Type,
   Copy,
   Check,
-  Sparkles,
   FileText,
   Mail,
   CheckCircle2,
@@ -38,11 +38,16 @@ import {
   Sliders,
   Send,
   ExternalLink,
+  Printer,
+  Eye,
 } from "lucide-react";
 import { SAMPLE_BILLS } from "@/lib/sampleBills";
 import type { AnalysisResult } from "@/app/api/analyze/route";
 import WhatIfSimulator from "@/components/WhatIfSimulator";
 import TransparencyPanel from "@/components/TransparencyPanel";
+import AskAssistant from "@/components/AskAssistant";
+import InfoTip from "@/components/InfoTip";
+import BillHistoryPanel, { SavedAudit } from "@/components/BillHistoryPanel";
 
 type TabId = "overview" | "fees" | "simulator" | "action";
 
@@ -55,7 +60,7 @@ const PIPELINE_STEPS = [
 ];
 
 const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: "overview", label: "Overview & Forecast", icon: LayoutDashboard },
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "fees", label: "Flagged Fees", icon: Receipt },
   { id: "simulator", label: "What-If Simulator", icon: Sliders },
   { id: "action", label: "Dispute & Sources", icon: Send },
@@ -63,22 +68,68 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
 
 export default function Home() {
   const [uploadedName, setUploadedName] = useState<string | null>(null);
+  const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeStep, setActiveStep] = useState(-1);
   const [result, setResult] = useState<AnalysisResult | null>(null);
+  const [history, setHistory] = useState<SavedAudit[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>("overview");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [highContrast, setHighContrast] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
   const [largeText, setLargeText] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Load saved theme & bill history from browser localStorage
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("wattwise-theme");
+    if (savedTheme === "dark") setDarkMode(true);
+    if (savedTheme === "light") setDarkMode(false);
+
+    try {
+      const savedHist = window.localStorage.getItem("wattwise-history");
+      if (savedHist) setHistory(JSON.parse(savedHist));
+    } catch {
+      // Ignore corrupt storage
+    }
+  }, []);
+
+  function saveToHistory(auditResult: AnalysisResult) {
+    const entry: SavedAudit = {
+      id: `${Date.now()}-${auditResult.bill.id}`,
+      savedAt: new Date().toLocaleDateString(),
+      result: auditResult,
+    };
+    setHistory((prev) => {
+      const next = [entry, ...prev].slice(0, 12);
+      try {
+        window.localStorage.setItem("wattwise-history", JSON.stringify(next));
+      } catch {
+        // Ignore quota errors
+      }
+      return next;
+    });
+  }
+
+  function clearHistory() {
+    setHistory([]);
+    window.localStorage.removeItem("wattwise-history");
+  }
+
+  function toggleTheme() {
+    setDarkMode((prev) => {
+      const next = !prev;
+      window.localStorage.setItem("wattwise-theme", next ? "dark" : "light");
+      return next;
+    });
+  }
+
   async function animatePipeline() {
     for (let i = 0; i < PIPELINE_STEPS.length; i++) {
       setActiveStep(i);
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 290));
     }
   }
 
@@ -87,12 +138,14 @@ export default function Home() {
     setSpeaking(false);
     setResult(null);
     setUploadedName(null);
+    setUploadedPreviewUrl(null);
     setErrorMsg(null);
     setActiveTab("overview");
   }
 
   async function runAudit(billId: string) {
     setUploadedName(null);
+    setUploadedPreviewUrl(null);
     setLoading(true);
     setResult(null);
     setErrorMsg(null);
@@ -108,9 +161,11 @@ export default function Home() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMsg(data.error || "Something went wrong. Please try again.");
+        setErrorMsg(data.error || "Something went wrong.");
       } else {
-        setResult(data as AnalysisResult);
+        const audit = data as AnalysisResult;
+        setResult(audit);
+        saveToHistory(audit);
       }
     } catch {
       setErrorMsg("Network error—please make sure the server is running.");
@@ -132,6 +187,7 @@ export default function Home() {
       const dataUrl = String(reader.result || "");
       const base64 = dataUrl.split(",")[1];
       setUploadedName(file.name);
+      setUploadedPreviewUrl(dataUrl);
       setLoading(true);
       setResult(null);
       setErrorMsg(null);
@@ -153,7 +209,9 @@ export default function Home() {
         if (!res.ok) {
           setErrorMsg(data.error || "Could not analyze this image.");
         } else {
-          setResult(data as AnalysisResult);
+          const audit = data as AnalysisResult;
+          setResult(audit);
+          saveToHistory(audit);
         }
       } catch {
         setErrorMsg("Network error while uploading the bill image.");
@@ -185,9 +243,9 @@ export default function Home() {
     setTimeout(() => setCopied(false), 2000);
   }
 
-  const cardClass = highContrast
-    ? "border-yellow-400 bg-zinc-950 text-white"
-    : "border-slate-200/80 bg-white/95 text-slate-900 shadow-sm";
+  const cardClass = darkMode
+    ? "border-zinc-800 bg-[#11181c] text-zinc-100"
+    : "border-zinc-200/90 bg-white text-zinc-900 shadow-sm";
 
   const sym = result?.currency || "$";
   const riskColor =
@@ -205,75 +263,106 @@ export default function Home() {
 
   return (
     <main
-      className={`min-h-screen transition-colors duration-300 ${
-        highContrast
-          ? "bg-black text-white"
-          : "bg-[radial-gradient(ellipse_at_top,_#ecfdf5_0%,_#f8fafc_48%,_#eef2f6_100%)] text-slate-900"
+      style={{
+        backgroundImage: darkMode
+          ? "radial-gradient(rgba(20, 184, 166, 0.08) 1px, transparent 1px)"
+          : "radial-gradient(rgba(6, 78, 59, 0.09) 1px, transparent 1px)",
+        backgroundSize: "24px 24px",
+      }}
+      className={`min-h-screen transition-colors duration-200 ${
+        darkMode ? "bg-[#0a0e12] text-zinc-100" : "bg-[#f6f7f4] text-zinc-900"
       } ${largeText ? "text-lg" : "text-base"}`}
     >
-      {/* Sleek Sticky Header */}
+      {/* Top Navigation */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
-          highContrast
-            ? "border-yellow-400 bg-black/95"
-            : "border-slate-200/70 bg-white/85"
+        className={`sticky top-0 z-30 border-b backdrop-blur-md print:hidden ${
+          darkMode
+            ? "border-zinc-800/90 bg-[#0a0e12]/90"
+            : "border-zinc-200/80 bg-white/90"
         }`}
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
-          <button onClick={resetToHome} className="flex items-center gap-3 text-left">
-            <motion.div
-              whileHover={{ rotate: 10, scale: 1.06 }}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/25"
-            >
+          <button
+            type="button"
+            onClick={resetToHome}
+            className="flex items-center gap-3 text-left"
+          >
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#064e3b] text-emerald-300 shadow-sm">
               <Zap className="h-5 w-5" />
-            </motion.div>
+            </div>
             <div>
-              <span className="block text-lg font-extrabold leading-none tracking-tight">
+              <span className="block text-base font-extrabold leading-none tracking-tight">
                 WattWise
               </span>
               <span
                 className={`mt-0.5 block text-[11px] font-medium ${
-                  highContrast ? "text-yellow-300" : "text-slate-500"
+                  darkMode ? "text-zinc-400" : "text-zinc-500"
                 }`}
               >
-                AI &amp; ML Electricity Bill Watchdog
+                Electricity Bill Auditor
               </span>
             </div>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {result && !loading && (
-              <button
-                onClick={resetToHome}
-                className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
-                  highContrast
-                    ? "border-yellow-400 text-yellow-300 hover:bg-zinc-900"
-                    : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                }`}
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                New Audit
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                    darkMode
+                      ? "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-teal-500"
+                      : "border-zinc-300 bg-white text-zinc-700 hover:border-teal-600"
+                  }`}
+                >
+                  <Printer className="h-3.5 w-3.5 text-teal-600" />
+                  Print / PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={resetToHome}
+                  className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                    darkMode
+                      ? "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-emerald-500"
+                      : "border-zinc-300 bg-white text-zinc-700 hover:border-emerald-600"
+                  }`}
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  New Audit
+                </button>
+              </>
             )}
             <button
-              onClick={() => setHighContrast((v) => !v)}
+              type="button"
+              onClick={toggleTheme}
               className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                highContrast
-                  ? "border-yellow-400 bg-yellow-400 text-black"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                darkMode
+                  ? "border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-emerald-500"
+                  : "border-zinc-300 bg-white text-zinc-800 hover:border-emerald-600"
               }`}
             >
-              <Contrast className="h-3.5 w-3.5" />
-              High Contrast
+              {darkMode ? (
+                <>
+                  <Moon className="h-3.5 w-3.5 text-emerald-400" />
+                  Dark
+                </>
+              ) : (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-amber-500" />
+                  Light
+                </>
+              )}
             </button>
             <button
+              type="button"
               onClick={() => setLargeText((v) => !v)}
               className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                 largeText
                   ? "border-emerald-600 bg-emerald-600 text-white"
-                  : highContrast
-                  ? "border-white text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  : darkMode
+                  ? "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-emerald-500"
+                  : "border-zinc-300 bg-white text-zinc-700 hover:border-emerald-600"
               }`}
             >
               <Type className="h-3.5 w-3.5" />
@@ -283,47 +372,42 @@ export default function Home() {
         </div>
       </header>
 
-      <div className="mx-auto max-w-6xl px-6 py-10">
-        {/* Error Banner */}
+      <div className="mx-auto max-w-6xl px-6 py-10 pb-24">
         {errorMsg && (
-          <div className="mb-6 flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-800">
+          <div className="mb-6 flex items-center gap-2 rounded-xl border border-rose-400/50 bg-rose-500/10 px-4 py-3 text-sm font-medium text-rose-500">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span>{errorMsg}</span>
           </div>
         )}
 
-        {/* VIEW 1: CLEAN LANDING & INTAKE (shown when no audit is open) */}
+        {/* LANDING VIEW */}
         {!result && !loading && (
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4 }}
+            transition={{ duration: 0.35 }}
           >
-            <section className="mx-auto mb-10 max-w-3xl text-center">
-              <div className="mb-4 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1 text-xs font-semibold text-emerald-700">
-                <Sparkles className="h-3.5 w-3.5" />
-                Free • Multilingual (English &amp; Hebrew) • Nebius Token Factory
+            {/* Rich Deep-Forest Hero Card for Contrast & Life */}
+            <section className="mb-8 overflow-hidden rounded-3xl border border-emerald-900/40 bg-[#064e3b] px-7 py-10 text-white shadow-lg sm:px-10">
+              <div className="max-w-3xl">
+                <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-950/60 px-3.5 py-1 text-xs font-semibold text-emerald-200">
+                  <span className="h-2 w-2 rounded-full bg-amber-400" />
+                  Free • English &amp; Hebrew • Nebius Token Factory + NVIDIA Nemotron
+                </div>
+                <h2 className="text-3xl font-black tracking-tight sm:text-5xl">
+                  Stop overpaying on your{" "}
+                  <span className="text-emerald-300">electricity bill.</span>
+                </h2>
+                <p className="mt-4 max-w-2xl text-sm leading-relaxed text-emerald-100/90 sm:text-base">
+                  Drop a screenshot of your utility bill—or test a 1-click sample
+                  below—to uncover hidden riders, run ML anomaly &amp; 12-month
+                  forecasts, and generate a ready-to-send dispute email.
+                </p>
               </div>
-              <h2 className="text-4xl font-black tracking-tight sm:text-5xl">
-                Understand your bill.{" "}
-                <span className="bg-gradient-to-r from-emerald-600 to-teal-500 bg-clip-text text-transparent">
-                  Keep your money.
-                </span>
-              </h2>
-              <p
-                className={`mt-4 text-base leading-relaxed ${
-                  highContrast ? "text-slate-200" : "text-slate-600"
-                }`}
-              >
-                Drop a photo of your electricity bill—or click a realistic sample—to
-                detect hidden fees, run ML anomaly &amp; 12-month forecasts, and
-                generate a ready-to-send dispute email in seconds.
-              </p>
             </section>
 
-            {/* Two-Column Focused Intake */}
+            {/* Two-Column Intake */}
             <section className="grid gap-6 lg:grid-cols-12">
-              {/* Left: Real Bill Upload */}
               <div className="lg:col-span-5">
                 <div
                   onDragOver={(e) => {
@@ -337,12 +421,12 @@ export default function Home() {
                     handleFile(e.dataTransfer.files?.[0]);
                   }}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`group flex h-full min-h-[280px] cursor-pointer flex-col items-center justify-center rounded-3xl border-2 border-dashed p-8 text-center transition ${
+                  className={`group flex h-full min-h-[280px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
                     dragActive
-                      ? "scale-[1.01] border-emerald-500 bg-emerald-50"
-                      : highContrast
-                      ? "border-yellow-400/80 bg-zinc-950 hover:border-yellow-400"
-                      : "border-slate-300 bg-white/80 hover:border-emerald-500 hover:bg-emerald-50/40"
+                      ? "border-teal-500 bg-teal-500/10"
+                      : darkMode
+                      ? "border-zinc-700 bg-[#11181c] hover:border-emerald-500"
+                      : "border-zinc-300 bg-white hover:border-[#064e3b] hover:bg-emerald-50/30"
                   }`}
                 >
                   <input
@@ -352,64 +436,70 @@ export default function Home() {
                     className="hidden"
                     onChange={(e) => handleFile(e.target.files?.[0])}
                   />
-                  <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/25 transition group-hover:scale-110">
+                  <div className="flex h-13 w-13 items-center justify-center rounded-2xl bg-teal-700 text-white shadow-sm transition group-hover:scale-105">
                     <Upload className="h-6 w-6" />
                   </div>
-                  <h3 className="mt-5 text-lg font-extrabold">
-                    Upload Your Electricity Bill
-                  </h3>
+                  <h3 className="mt-5 text-lg font-bold">Upload Your Bill</h3>
                   <p
                     className={`mt-2 max-w-xs text-sm ${
-                      highContrast ? "text-slate-300" : "text-slate-500"
+                      darkMode ? "text-zinc-400" : "text-zinc-500"
                     }`}
                   >
-                    Drag &amp; drop a screenshot or photo (PNG, JPG, WebP • max 4 MB).
-                    Supports English &amp; Hebrew (₪ / $ / € / £).
+                    PNG, JPG, or WebP (max 4 MB). Reads English &amp; Hebrew bills
+                    with automatic ₪ / $ / € / £ detection.
                   </p>
-                  <span className="mt-5 rounded-full bg-slate-900 px-4 py-2 text-xs font-bold text-white transition group-hover:bg-emerald-600">
+                  <span className="mt-5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition group-hover:bg-emerald-700">
                     Choose File
                   </span>
                 </div>
               </div>
 
-              {/* Right: 3 Instant Sample Bills */}
-              <div className="flex flex-col justify-between gap-3.5 lg:col-span-7">
+              <div className="flex flex-col justify-between gap-3 lg:col-span-7">
                 <div className="flex items-center justify-between px-1">
                   <span className="text-xs font-bold uppercase tracking-wider opacity-65">
-                    Or Try an Instant 1-Click Demo
+                    Or Try a 1-Click Sample Bill
                   </span>
-                  <span className="text-xs font-semibold text-emerald-600">
-                    No upload required
+                  <span className="text-xs font-semibold text-teal-600">
+                    Instant demo
                   </span>
                 </div>
 
                 {SAMPLE_BILLS.map((bill, idx) => (
                   <motion.button
                     key={bill.id}
-                    initial={{ opacity: 0, x: 12 }}
+                    type="button"
+                    initial={{ opacity: 0, x: 10 }}
                     animate={{ opacity: 1, x: 0 }}
-                    transition={{ delay: idx * 0.06 }}
+                    transition={{ delay: idx * 0.05 }}
                     whileHover={{ x: 4 }}
                     onClick={() => runAudit(bill.id)}
-                    className={`flex items-center justify-between gap-4 rounded-2xl border p-5 text-left transition ${cardClass} hover:border-emerald-500 hover:shadow-md`}
+                    className={`flex items-center justify-between gap-4 rounded-2xl border p-5 text-left transition ${cardClass} hover:border-emerald-600`}
                   >
                     <div className="flex items-center gap-4">
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                      <div
+                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                          idx === 0
+                            ? "bg-amber-500/15 text-amber-600"
+                            : idx === 1
+                            ? "bg-teal-600/15 text-teal-600"
+                            : "bg-emerald-600/15 text-emerald-600"
+                        }`}
+                      >
                         <FileText className="h-5 w-5" />
                       </div>
                       <div>
                         <h4 className="font-bold">{bill.title}</h4>
-                        <p
-                          className={`mt-0.5 text-sm ${
-                            highContrast ? "text-slate-300" : "text-slate-500"
-                          }`}
-                        >
+                        <p className={`mt-0.5 text-sm ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
                           {bill.subtitle}
                         </p>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
-                      <span className="rounded-full bg-slate-900 px-3 py-1 text-xs font-bold text-white">
+                      <span
+                        className={`rounded-lg px-2.5 py-1 font-mono text-xs font-bold ${
+                          darkMode ? "bg-zinc-800 text-zinc-100" : "bg-stone-100 text-zinc-900"
+                        }`}
+                      >
                         ${bill.totalAmount.toFixed(2)}
                       </span>
                       <ArrowRight className="h-4 w-4 text-emerald-600" />
@@ -419,34 +509,46 @@ export default function Home() {
               </div>
             </section>
 
-            {/* Clean 3-Step Explainer Strip */}
-            <section className="mt-12 grid gap-4 sm:grid-cols-3">
+            {/* Saved History & Rate-Creep Tracker */}
+            <BillHistoryPanel
+              history={history}
+              darkMode={darkMode}
+              onSelect={(audit) => {
+                setUploadedPreviewUrl(null);
+                setResult(audit.result);
+                setActiveTab("overview");
+              }}
+              onClear={clearHistory}
+            />
+
+            {/* Clean 3-Step Strip */}
+            <section className="mt-10 grid gap-4 sm:grid-cols-3">
               {[
                 {
                   icon: ScanEye,
+                  accent: "text-teal-600",
                   title: "1. Vision Extraction",
                   desc: "NVIDIA Nemotron 3.5 Super VL reads tariffs, kWh, and hidden riders in English or Hebrew.",
                 },
                 {
                   icon: Brain,
+                  accent: "text-amber-600",
                   title: "2. ML Anomaly & Forecast",
                   desc: "Isolation Forest & Gradient Boosting score overcharge risk and project 12-month savings.",
                 },
                 {
                   icon: Mail,
-                  title: "3. Accessible Action",
-                  desc: "Tavily verifies live rates while WattWise explains it simply and drafts your dispute email.",
+                  accent: "text-emerald-600",
+                  title: "3. Clear Action",
+                  desc: "Tavily verifies live rates while WattWise explains your bill simply and drafts your dispute email.",
                 },
               ].map((item) => {
                 const Icon = item.icon;
                 return (
-                  <div
-                    key={item.title}
-                    className={`rounded-2xl border p-5 ${cardClass}`}
-                  >
-                    <Icon className="h-5 w-5 text-emerald-600" />
-                    <h4 className="mt-3 text-sm font-extrabold">{item.title}</h4>
-                    <p className="mt-1 text-xs leading-relaxed opacity-75">
+                  <div key={item.title} className={`rounded-2xl border p-5 ${cardClass}`}>
+                    <Icon className={`h-5 w-5 ${item.accent}`} />
+                    <h4 className="mt-3 text-sm font-bold">{item.title}</h4>
+                    <p className={`mt-1 text-xs leading-relaxed ${darkMode ? "text-zinc-400" : "text-zinc-600"}`}>
                       {item.desc}
                     </p>
                   </div>
@@ -456,26 +558,26 @@ export default function Home() {
           </motion.div>
         )}
 
-        {/* VIEW 2: ANIMATED 5-STAGE PIPELINE LOADER */}
+        {/* PIPELINE LOADER */}
         <AnimatePresence>
           {loading && (
             <motion.section
               key="loader"
-              initial={{ opacity: 0, scale: 0.97 }}
+              initial={{ opacity: 0, scale: 0.98 }}
               animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.97 }}
-              className={`mx-auto my-12 max-w-4xl rounded-3xl border p-8 ${cardClass}`}
+              exit={{ opacity: 0, scale: 0.98 }}
+              className={`mx-auto my-12 max-w-4xl rounded-2xl border p-8 ${cardClass}`}
             >
               <div className="mb-6 flex items-center justify-between">
-                <div className="flex items-center gap-3 text-lg font-extrabold">
-                  <span className="relative flex h-3.5 w-3.5">
+                <div className="flex items-center gap-3 text-base font-bold">
+                  <span className="relative flex h-3 w-3">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex h-3.5 w-3.5 rounded-full bg-emerald-500" />
+                    <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500" />
                   </span>
                   Auditing {uploadedName || "your electricity bill"}...
                 </div>
-                <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-                  Stage {Math.min(activeStep + 1, 5)} of 5
+                <span className="font-mono text-xs font-bold text-teal-600">
+                  {Math.min(activeStep + 1, 5)} / 5
                 </span>
               </div>
               <div className="grid gap-3 sm:grid-cols-5">
@@ -485,16 +587,16 @@ export default function Home() {
                   return (
                     <motion.div
                       key={step.label}
-                      animate={{ scale: i === activeStep ? 1.04 : 1 }}
-                      className={`rounded-2xl border p-4 transition ${
+                      animate={{ scale: i === activeStep ? 1.03 : 1 }}
+                      className={`rounded-xl border p-4 transition ${
                         active
-                          ? "border-emerald-500 bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md shadow-emerald-500/20"
-                          : highContrast
-                          ? "border-zinc-700 text-zinc-500"
-                          : "border-slate-200 bg-slate-50 text-slate-400"
+                          ? "border-emerald-700 bg-[#064e3b] text-white"
+                          : darkMode
+                          ? "border-zinc-800 bg-zinc-950 text-zinc-500"
+                          : "border-zinc-200 bg-stone-50 text-zinc-400"
                       }`}
                     >
-                      <Icon className="mb-2.5 h-5 w-5" />
+                      <Icon className="mb-2 h-5 w-5" />
                       <div className="text-xs font-bold">{step.label}</div>
                       <div className="mt-0.5 text-[10px] opacity-85">{step.sub}</div>
                     </motion.div>
@@ -505,34 +607,28 @@ export default function Home() {
           )}
         </AnimatePresence>
 
-        {/* VIEW 3: CATEGORIZED AUDIT WORKSPACE */}
+        {/* AUDIT WORKSPACE */}
         {result && !loading && (
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.35 }}
+            transition={{ duration: 0.3 }}
             className="space-y-6"
           >
-            {/* Compact Bill & KPI Summary Banner */}
-            <section className={`rounded-3xl border p-6 ${cardClass}`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/60 pb-4">
+            {/* Layered Summary Header */}
+            <section className={`rounded-2xl border p-6 ${cardClass}`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-500/20 pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-black">{result.bill.provider}</h2>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        result.mode === "live"
-                          ? "bg-emerald-600 text-white"
-                          : "bg-slate-900 text-white"
-                      }`}
-                    >
+                    <h2 className="text-xl font-extrabold">{result.bill.provider}</h2>
+                    <span className="rounded-full bg-[#064e3b] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
                       {result.mode === "live" ? "LIVE Nebius API" : "Smart Demo"}
                     </span>
-                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                    <span className="rounded-full bg-teal-600/15 px-2.5 py-0.5 text-[11px] font-semibold text-teal-600">
                       {result.detectedLanguage}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs opacity-65">
+                  <p className={`mt-1 text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
                     {result.bill.period} • {result.bill.kwhUsed} kWh • Current Bill:{" "}
                     {sym}
                     {result.bill.totalAmount.toFixed(2)}
@@ -540,8 +636,9 @@ export default function Home() {
                 </div>
 
                 <button
+                  type="button"
                   onClick={toggleReadAloud}
-                  className="flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                  className="flex items-center gap-1.5 rounded-full bg-emerald-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 print:hidden"
                 >
                   {speaking ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
                   {speaking ? "Stop Audio" : "Read Summary Aloud"}
@@ -549,43 +646,57 @@ export default function Home() {
               </div>
 
               {result.note && (
-                <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+                <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-600 dark:text-amber-400">
                   {result.note}
                 </div>
               )}
 
-              {/* 3 Compact KPIs */}
+              {/* Featured Deep-Forest Savings Card + 2 Crisp Contrast Metric Cards */}
               <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                <div className={`rounded-2xl border p-4 ${highContrast ? "border-zinc-700" : "border-slate-100 bg-slate-50/80"}`}>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-600">
+                <div className="rounded-xl border border-emerald-800 bg-[#064e3b] p-4 text-white">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
                     <TrendingDown className="h-4 w-4" /> Est. Annual Savings
+                    <InfoTip
+                      darkMode={true}
+                      text="Estimated money saved over 12 months by switching plans and removing flagged optional fees."
+                    />
                   </div>
-                  <div className="mt-1.5 text-3xl font-black">
+                  <div className="mt-1.5 font-mono text-3xl font-black tabular-nums">
                     {sym}
                     {result.annualSavings.toFixed(0)}
-                    <span className="text-sm font-semibold opacity-60">/yr</span>
+                    <span className="font-sans text-sm font-semibold text-emerald-200/80">
+                      /yr
+                    </span>
                   </div>
                 </div>
 
-                <div className={`rounded-2xl border p-4 ${highContrast ? "border-zinc-700" : "border-slate-100 bg-slate-50/80"}`}>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-amber-600">
+                <div className={`rounded-xl border p-4 ${darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"}`}>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-600">
                     <ShieldAlert className="h-4 w-4" /> ML Anomaly Score
+                    <InfoTip
+                      darkMode={darkMode}
+                      text="A 0–100 score from our Isolation Forest model. Higher means your rate or fees stand out as unusually expensive."
+                    />
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-2">
-                    <span className={`text-3xl font-black ${riskColor}`}>
+                    <span className={`font-mono text-3xl font-black tabular-nums ${riskColor}`}>
                       {result.anomalyScore}
                     </span>
-                    <span className="text-xs font-semibold opacity-65">
+                    <span className="text-xs font-medium opacity-65">
                       / 100 ({result.anomalyLabel} Risk)
                     </span>
                   </div>
                 </div>
 
-                <div className={`rounded-2xl border p-4 ${highContrast ? "border-zinc-700" : "border-slate-100 bg-slate-50/80"}`}>
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-rose-600">
+                <div className={`rounded-xl border p-4 ${darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"}`}>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-500">
                     <Receipt className="h-4 w-4" /> Disputable Fees
+                    <InfoTip
+                      darkMode={darkMode}
+                      text="Optional riders, bundles, or maintenance fees on your bill that you can usually cancel or question."
+                    />
                   </div>
-                  <div className="mt-1.5 text-3xl font-black">
+                  <div className="mt-1.5 font-mono text-3xl font-black tabular-nums">
                     {sym}
                     {result.disputableTotal.toFixed(2)}
                   </div>
@@ -593,9 +704,9 @@ export default function Home() {
               </div>
             </section>
 
-            {/* Categorized Tab Bar */}
+            {/* Tab Bar */}
             <nav
-              className={`flex flex-wrap gap-2 rounded-2xl border p-2 ${cardClass}`}
+              className={`flex flex-wrap gap-1.5 rounded-2xl border p-1.5 print:hidden ${cardClass}`}
               aria-label="Audit sections"
             >
               {TABS.map((tab) => {
@@ -609,20 +720,21 @@ export default function Home() {
                 return (
                   <button
                     key={tab.id}
+                    type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={`relative flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition sm:text-sm ${
                       isActive
                         ? "text-white"
-                        : highContrast
-                        ? "text-slate-300 hover:bg-zinc-900"
-                        : "text-slate-600 hover:bg-slate-100"
+                        : darkMode
+                        ? "text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                        : "text-zinc-600 hover:bg-stone-100"
                     }`}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="activeTabPill"
-                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 shadow-sm"
-                        transition={{ type: "spring", bounce: 0.2, duration: 0.4 }}
+                        className="absolute inset-0 rounded-xl bg-[#064e3b]"
+                        transition={{ type: "spring", bounce: 0.2, duration: 0.35 }}
                       />
                     )}
                     <span className="relative z-10 flex items-center gap-2">
@@ -630,10 +742,10 @@ export default function Home() {
                       {tab.label}
                       {badgeCount !== null && badgeCount > 0 && (
                         <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
                             isActive
-                              ? "bg-white/25 text-white"
-                              : "bg-rose-100 text-rose-700"
+                              ? "bg-emerald-400/25 text-emerald-100"
+                              : "bg-rose-500/15 text-rose-500"
                           }`}
                         >
                           {badgeCount}
@@ -645,51 +757,94 @@ export default function Home() {
               })}
             </nav>
 
-            {/* Animated Tab Content */}
+            {/* Tab Views */}
             <AnimatePresence mode="wait">
-              {/* TAB 1: OVERVIEW & FORECAST */}
               {activeTab === "overview" && (
                 <motion.div
                   key="overview"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
                   className="space-y-6"
                 >
+                  {/* Side-by-Side Vision Evidence Card (shown when a real bill image was uploaded) */}
+                  {uploadedPreviewUrl && (
+                    <section className={`rounded-2xl border p-6 ${cardClass}`}>
+                      <div className="mb-4 flex items-center gap-2">
+                        <Eye className="h-5 w-5 text-teal-600" />
+                        <h3 className="text-base font-bold">
+                          Side-by-Side Vision Extraction (Nemotron 3.5 Super VL)
+                        </h3>
+                      </div>
+                      <div className="grid gap-5 md:grid-cols-2">
+                        <div className="overflow-hidden rounded-xl border border-zinc-700/30 bg-black/5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={uploadedPreviewUrl}
+                            alt="Uploaded electricity bill preview"
+                            className="max-h-72 w-full object-contain"
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-3 text-sm">
+                          {[
+                            ["Provider", result.bill.provider],
+                            ["Language", result.detectedLanguage],
+                            ["Usage", `${result.bill.kwhUsed} kWh`],
+                            ["Unit Rate", `${sym}${result.bill.ratePerKwh.toFixed(3)}/kWh`],
+                            ["Total Bill", `${sym}${result.bill.totalAmount.toFixed(2)}`],
+                            ["Recommended", result.bill.recommendedPlanName],
+                          ].map(([k, v]) => (
+                            <div
+                              key={k}
+                              className={`rounded-xl border p-3 ${
+                                darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"
+                              }`}
+                            >
+                              <div className="text-[10px] font-bold uppercase tracking-wider opacity-60">
+                                {k}
+                              </div>
+                              <div className="mt-1 font-bold">{v}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
                   <section
                     className={`rounded-2xl border p-6 ${
-                      highContrast
-                        ? "border-yellow-400 bg-zinc-950"
-                        : "border-emerald-200 bg-gradient-to-r from-emerald-50 to-teal-50"
+                      darkMode
+                        ? "border-teal-900/70 bg-teal-950/25"
+                        : "border-teal-200 bg-teal-50/50"
                     }`}
                   >
-                    <h3 className="text-base font-extrabold">
+                    <h3 className="flex items-center gap-1.5 text-base font-bold">
                       Plain-English Summary
+                      <InfoTip
+                        darkMode={darkMode}
+                        text="Translates confusing utility jargon into 3 clear sentences anyone can understand."
+                      />
                     </h3>
-                    <p className="mt-2 leading-relaxed">
-                      {result.plainEnglishSummary}
-                    </p>
+                    <p className="mt-2 leading-relaxed">{result.plainEnglishSummary}</p>
                   </section>
 
                   <div className="grid gap-6 lg:grid-cols-12">
                     <section className={`rounded-2xl border p-6 lg:col-span-8 ${cardClass}`}>
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h3 className="text-base font-extrabold">
-                            12-Month ML Spend Forecast
-                          </h3>
-                          <p className="text-xs opacity-65">
+                          <h3 className="text-base font-bold">12-Month ML Spend Forecast</h3>
+                          <p className={`text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
                             Hover any month to compare current vs. optimized cost
                           </p>
                         </div>
                         <div className="flex items-center gap-4 text-xs font-semibold">
                           <span className="flex items-center gap-1.5">
-                            <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-amber-500" />
                             Current
                           </span>
                           <span className="flex items-center gap-1.5">
-                            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                            <span className="h-2.5 w-2.5 rounded-full bg-teal-600" />
                             Optimized
                           </span>
                         </div>
@@ -699,23 +854,28 @@ export default function Home() {
                           <AreaChart data={result.forecast}>
                             <defs>
                               <linearGradient id="cCur" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.25} />
-                                <stop offset="95%" stopColor="#f43f5e" stopOpacity={0} />
+                                <stop offset="5%" stopColor="#d97706" stopOpacity={0.25} />
+                                <stop offset="95%" stopColor="#d97706" stopOpacity={0} />
                               </linearGradient>
                               <linearGradient id="cOpt" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="5%" stopColor="#10b981" stopOpacity={0.35} />
-                                <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                                <stop offset="5%" stopColor="#0f766e" stopOpacity={0.35} />
+                                <stop offset="95%" stopColor="#0f766e" stopOpacity={0} />
                               </linearGradient>
                             </defs>
-                            <CartesianGrid strokeDasharray="3 3" stroke={highContrast ? "#333" : "#e2e8f0"} />
-                            <XAxis dataKey="month" stroke={highContrast ? "#facc15" : "#64748b"} fontSize={12} />
-                            <YAxis stroke={highContrast ? "#facc15" : "#64748b"} fontSize={12} tickFormatter={(v) => `${sym}${v}`} />
+                            <CartesianGrid strokeDasharray="3 3" stroke={darkMode ? "#27272a" : "#e4e4e7"} />
+                            <XAxis dataKey="month" stroke={darkMode ? "#a1a1aa" : "#71717a"} fontSize={12} />
+                            <YAxis stroke={darkMode ? "#a1a1aa" : "#71717a"} fontSize={12} tickFormatter={(v) => `${sym}${v}`} />
                             <Tooltip
                               formatter={(v) => [`${sym}${v}`, ""]}
-                              contentStyle={{ borderRadius: "12px", border: "1px solid #e2e8f0", color: "#0f172a" }}
+                              contentStyle={{
+                                borderRadius: "10px",
+                                border: darkMode ? "1px solid #27272a" : "1px solid #e4e4e7",
+                                backgroundColor: darkMode ? "#09090b" : "#ffffff",
+                                color: darkMode ? "#f4f4f5" : "#18181b",
+                              }}
                             />
-                            <Area type="monotone" dataKey="current" name="Current Plan" stroke="#f43f5e" strokeWidth={2.5} fill="url(#cCur)" />
-                            <Area type="monotone" dataKey="optimized" name="Optimized Plan" stroke="#10b981" strokeWidth={2.5} fill="url(#cOpt)" />
+                            <Area type="monotone" dataKey="current" name="Current Plan" stroke="#d97706" strokeWidth={2.5} fill="url(#cCur)" />
+                            <Area type="monotone" dataKey="optimized" name="Optimized Plan" stroke="#0f766e" strokeWidth={2.5} fill="url(#cOpt)" />
                           </AreaChart>
                         </ResponsiveContainer>
                       </div>
@@ -723,19 +883,20 @@ export default function Home() {
 
                     <section className={`flex flex-col justify-between rounded-2xl border p-6 lg:col-span-4 ${cardClass}`}>
                       <div>
-                        <h3 className="text-base font-extrabold">Next Steps</h3>
+                        <h3 className="text-base font-bold">Next Steps</h3>
                         <ul className="mt-4 space-y-3 text-sm">
                           {result.actionChecklist.map((step) => (
                             <li key={step} className="flex items-start gap-2.5">
-                              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
+                              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                               <span>{step}</span>
                             </li>
                           ))}
                         </ul>
                       </div>
                       <button
+                        type="button"
                         onClick={() => setActiveTab("action")}
-                        className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700"
+                        className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-700 print:hidden"
                       >
                         Go to Dispute Email <ArrowRight className="h-3.5 w-3.5" />
                       </button>
@@ -744,28 +905,28 @@ export default function Home() {
                 </motion.div>
               )}
 
-              {/* TAB 2: FLAGGED FEES */}
               {activeTab === "fees" && (
                 <motion.div
                   key="fees"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
                   className={`rounded-2xl border p-6 ${cardClass}`}
                 >
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="text-lg font-extrabold">Line-by-Line Bill Audit</h3>
-                      <p className="text-xs opacity-65">
-                        Highlighted items are optional riders or above-market charges you can dispute
+                      <h3 className="text-lg font-bold">Line-by-Line Bill Audit</h3>
+                      <p className={`text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
+                        Flagged items are optional riders or charges worth disputing
                       </p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => setActiveTab("simulator")}
-                      className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 hover:underline"
+                      className="flex items-center gap-1.5 text-xs font-bold text-teal-600 hover:underline"
                     >
-                      Simulate Lower Tariff <ArrowRight className="h-3.5 w-3.5" />
+                      Open What-If Simulator <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
 
@@ -773,36 +934,38 @@ export default function Home() {
                     {result.bill.lineItems.map((item) => (
                       <div
                         key={item.label}
-                        className={`rounded-2xl border p-4 ${
+                        className={`rounded-xl border p-4 ${
                           item.disputable
-                            ? highContrast
-                              ? "border-yellow-400 bg-black"
+                            ? darkMode
+                              ? "border-rose-500/40 bg-rose-950/25"
                               : "border-rose-200 bg-rose-50/70"
-                            : highContrast
-                            ? "border-zinc-700"
-                            : "border-slate-100 bg-slate-50"
+                            : darkMode
+                            ? "border-zinc-800 bg-zinc-950/70"
+                            : "border-zinc-200 bg-stone-50"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
                             <span
-                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                              className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
                                 item.disputable
                                   ? "bg-rose-600 text-white"
-                                  : "bg-slate-200 text-slate-700"
+                                  : darkMode
+                                  ? "bg-zinc-800 text-zinc-300"
+                                  : "bg-zinc-200 text-zinc-700"
                               }`}
                             >
                               {item.disputable ? "Flagged • Disputable" : item.category}
                             </span>
                             <h4 className="mt-2 font-bold">{item.label}</h4>
                           </div>
-                          <span className="text-lg font-black">
+                          <span className="font-mono text-lg font-black tabular-nums">
                             {sym}
                             {item.amount.toFixed(2)}
                           </span>
                         </div>
                         {item.note && (
-                          <p className="mt-2 text-xs leading-relaxed opacity-80">
+                          <p className="mt-2 text-xs leading-relaxed opacity-75">
                             {item.note}
                           </p>
                         )}
@@ -812,14 +975,13 @@ export default function Home() {
                 </motion.div>
               )}
 
-              {/* TAB 3: INTERACTIVE WHAT-IF SIMULATOR */}
               {activeTab === "simulator" && (
                 <motion.div
                   key="simulator"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
                 >
                   <WhatIfSimulator
                     currency={sym}
@@ -829,37 +991,37 @@ export default function Home() {
                       result.bill.totalAmount - result.monthlySavings
                     )}
                     kwhUsed={result.bill.kwhUsed}
-                    highContrast={highContrast}
+                    darkMode={darkMode}
                   />
                 </motion.div>
               )}
 
-              {/* TAB 4: DISPUTE EMAIL & SOURCES */}
               {activeTab === "action" && (
                 <motion.div
                   key="action"
-                  initial={{ opacity: 0, y: 10 }}
+                  initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.2 }}
                   className="space-y-6"
                 >
                   <section className={`rounded-2xl border p-6 ${cardClass}`}>
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2 font-extrabold">
-                        <Mail className="h-5 w-5 text-emerald-600" />
+                      <div className="flex items-center gap-2 font-bold">
+                        <Mail className="h-5 w-5 text-teal-600" />
                         Ready-to-Send Dispute &amp; Rate Review Email
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 print:hidden">
                         <button
+                          type="button"
                           onClick={copyEmail}
-                          className="flex items-center gap-1.5 rounded-full border border-slate-300 px-3.5 py-1.5 text-xs font-bold transition hover:bg-slate-100 hover:text-black"
+                          className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition ${
+                            darkMode
+                              ? "border-zinc-700 hover:bg-zinc-800"
+                              : "border-zinc-300 hover:bg-stone-100"
+                          }`}
                         >
-                          {copied ? (
-                            <Check className="h-3.5 w-3.5 text-emerald-600" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5" />
-                          )}
+                          {copied ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
                           {copied ? "Copied!" : "Copy Email"}
                         </button>
                         <a
@@ -872,9 +1034,7 @@ export default function Home() {
                     </div>
                     <pre
                       className={`whitespace-pre-wrap rounded-xl p-5 font-sans text-sm leading-relaxed ${
-                        highContrast
-                          ? "bg-black text-white"
-                          : "bg-slate-50 text-slate-800"
+                        darkMode ? "border border-zinc-800 bg-zinc-950/70 text-zinc-200" : "border border-zinc-200 bg-stone-50 text-zinc-800"
                       }`}
                     >
                       {result.disputeEmail}
@@ -885,11 +1045,16 @@ export default function Home() {
                     mode={result.mode}
                     modelsUsed={result.modelsUsed}
                     tavilySources={result.tavilySources}
-                    highContrast={highContrast}
+                    darkMode={darkMode}
                   />
                 </motion.div>
               )}
             </AnimatePresence>
+
+            {/* Floating On-Topic AI Assistant */}
+            <div className="print:hidden">
+              <AskAssistant result={result} darkMode={darkMode} />
+            </div>
           </motion.div>
         )}
       </div>

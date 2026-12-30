@@ -3,12 +3,12 @@
   "trainingSamples": 2400,
   "forecaster": {
     "algorithm": "GradientBoostingRegressor",
-    "mae": 12.32,
-    "r2": 0.8989
+    "mae": 6.42,
+    "r2": 0.9418
   },
   "anomalyDetector": {
     "algorithm": "IsolationForest",
-    "precision": 0.9333,
+    "precision": 0.8917,
     "normalRateMean": 0.16,
     "normalSurchargeMean": 0.035
   }
