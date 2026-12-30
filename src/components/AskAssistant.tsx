@@ -74,6 +74,10 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
             disputableTotal: result.disputableTotal,
             annualSavings: result.annualSavings,
             recommendedPlan: result.bill.recommendedPlanName,
+            lineItems: result.bill.lineItems,
+            meterCrossCheck: result.meterCrossCheck,
+            tavilySources: result.tavilySources,
+            driftAlert: result.driftAlert,
           },
         }),
       });

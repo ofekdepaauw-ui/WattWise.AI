@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  nextjs:
+    name: Next.js Build & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+      - name: Build Next.js app
+        run: npm run build
+      - name: Run ESLint
+        run: npm run lint
+
+  ml-and-eval:
+    name: ML Training & Dry-Run Eval
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install ML dependencies
+        run: pip install -r ml/requirements.txt
+      - name: Train & benchmark ML models
+        run: python ml/train_model.py
+      - name: Print generated mlModelStats.json
+        run: cat src/lib/mlModelStats.json
+      - name: Run benchmark dry-run & FastAPI smoke test
+        run: python benchmarks/eval.py --mode dry-run

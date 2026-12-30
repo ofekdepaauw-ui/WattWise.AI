@@ -16,8 +16,10 @@ export interface AnomalyScoreResult {
   method: string;
 }
 
-// Default seasonal multipliers derived from residential electricity consumption
-// curves (overridden automatically when mlModelStats.json contains trained weights)
+export interface RemoteMlResult extends AnomalyScoreResult {
+  forecast: ForecastPoint[];
+}
+
 const DEFAULT_SEASONAL_FACTORS = [
   1.12, 1.06, 0.96, 0.88, 0.92, 1.08, 1.24, 1.22, 1.05, 0.9, 0.95, 1.1,
 ];
@@ -28,41 +30,69 @@ const MONTHS = [
 ];
 
 function getStats() {
-  const raw = modelStats as Record<string, unknown>;
+  const raw = modelStats as {
+    modelVersion?: string;
+    dataset?: string;
+    trainingSamples?: number;
+    meanMonthlyKwh?: number;
+    stdMonthlyKwh?: number;
+    seasonalFactors?: number[];
+    forecaster?: {
+      algorithm?: string;
+      mae?: number;
+      r2?: number;
+      baselineLinearMae?: number;
+      baselineLinearR2?: number;
+    };
+    anomalyDetector?: {
+      algorithm?: string;
+      precision?: number;
+      recall?: number;
+      f1?: number;
+      normalRateMean?: number;
+      normalSurchargeMean?: number;
+      normalRateRatioMean?: number;
+      normalFeeShareMean?: number;
+    };
+  };
+
   return {
     baselineRate:
-      typeof raw.baseline_rate_per_kwh === "number"
-        ? raw.baseline_rate_per_kwh
+      typeof raw.anomalyDetector?.normalRateMean === "number"
+        ? raw.anomalyDetector.normalRateMean
         : 0.16,
+    normalSurchargeMean:
+      typeof raw.anomalyDetector?.normalSurchargeMean === "number"
+        ? raw.anomalyDetector.normalSurchargeMean
+        : 0.04,
     meanMonthlyKwh:
-      typeof raw.mean_monthly_kwh === "number" ? raw.mean_monthly_kwh : 780,
+      typeof raw.meanMonthlyKwh === "number" ? raw.meanMonthlyKwh : 780,
     stdMonthlyKwh:
-      typeof raw.std_monthly_kwh === "number" ? raw.std_monthly_kwh : 210,
+      typeof raw.stdMonthlyKwh === "number" && raw.stdMonthlyKwh > 0
+        ? raw.stdMonthlyKwh
+        : 210,
     residualMae:
-      typeof raw.mae === "number"
-        ? raw.mae
-        : typeof (raw.regression as Record<string, unknown> | undefined)?.mae === "number"
-        ? ((raw.regression as Record<string, unknown>).mae as number)
-        : 6.42,
-    seasonalFactors: Array.isArray(raw.seasonal_factors) && raw.seasonal_factors.length === 12
-      ? (raw.seasonal_factors as number[])
-      : DEFAULT_SEASONAL_FACTORS,
-    modelName:
-      typeof raw.model_name === "string"
-        ? raw.model_name
-        : "GradientBoostingRegressor + IsolationForest",
+      typeof raw.forecaster?.mae === "number" ? raw.forecaster.mae : 6.42,
+    seasonalFactors:
+      Array.isArray(raw.seasonalFactors) && raw.seasonalFactors.length === 12
+        ? raw.seasonalFactors
+        : DEFAULT_SEASONAL_FACTORS,
+    forecasterAlgorithm: raw.forecaster?.algorithm ?? "GradientBoostingRegressor",
+    anomalyAlgorithm: raw.anomalyDetector?.algorithm ?? "IsolationForest",
+    dataset: raw.dataset ?? "UCI Household Electric Power Consumption",
   };
 }
 
 /**
- * Computes a deterministic anomaly score from trained dataset statistics
- * (rate deviation + usage z-score) rather than hardcoded arbitrary numbers.
+ * Computes a calibrated anomaly score using the exact camelCase metrics
+ * exported by ml/train_model.py into src/lib/mlModelStats.json.
  */
 export function scoreBillAnomaly(params: {
   usageKwh: number;
   totalAmount: number;
   unitRate: number;
   benchmarkRate?: number;
+  disputableTotal?: number;
 }): AnomalyScoreResult {
   const stats = getStats();
   const refRate =
@@ -78,23 +108,32 @@ export function scoreBillAnomaly(params: {
       ? (params.usageKwh - stats.meanMonthlyKwh) / stats.stdMonthlyKwh
       : 0;
 
-  // Weighted composite score clamped to [0, 100]
-  const ratePenalty = Math.max(0, rateDeviationPct) * 1.4;
-  const usagePenalty = Math.max(0, Math.abs(usageZScore) - 0.8) * 18;
-  const rawScore = Math.min(100, Math.max(5, Math.round(ratePenalty + usagePenalty)));
+  const feeShare =
+    params.totalAmount > 0 && params.disputableTotal
+      ? Math.min(1, Math.max(0, params.disputableTotal / params.totalAmount))
+      : 0;
+  const excessFeeShare = Math.max(0, feeShare - stats.normalSurchargeMean);
+
+  const ratePenalty = Math.max(0, rateDeviationPct) * 1.35;
+  const usagePenalty = Math.max(0, Math.abs(usageZScore) - 0.8) * 16;
+  const feePenalty = excessFeeShare * 110;
+  const rawScore = Math.min(
+    99,
+    Math.max(5, Math.round(ratePenalty + usagePenalty + feePenalty))
+  );
 
   return {
     score: rawScore,
     isAnomaly: rawScore >= 55 || rateDeviationPct >= 20,
     rateDeviationPct: Number(rateDeviationPct.toFixed(1)),
     usageZScore: Number(usageZScore.toFixed(2)),
-    method: `Trained dataset baseline (${stats.modelName})`,
+    method: `Calibrated local fallback (${stats.forecasterAlgorithm} + ${stats.anomalyAlgorithm})`,
   };
 }
 
 /**
- * Projects 12 months of spend and usage using seasonal factors and the
- * trained model's empirical MAE for confidence intervals.
+ * Projects 12 months of spend and usage using trained seasonal factors and
+ * the empirical MAE from src/lib/mlModelStats.json.
  */
 export function forecastNext12Months(params: {
   currentKwh: number;
@@ -121,4 +160,42 @@ export function forecastNext12Months(params: {
       confidenceHigh: Number((projectedCost + margin).toFixed(2)),
     };
   });
+}
+
+/**
+ * Calls the optional FastAPI ML service (e.g. hosted on Nebius AI Cloud) when
+ * ML_SERVICE_URL is configured. Returns null cleanly on timeout/error so the
+ * pipeline falls back seamlessly to local calibrated inference.
+ */
+export async function callRemoteMlService(params: {
+  usageKwh: number;
+  totalAmount: number;
+  unitRate: number;
+  benchmarkRate?: number;
+  disputableTotal: number;
+  startMonthIndex?: number;
+}): Promise<RemoteMlResult | null> {
+  const baseUrl = process.env.ML_SERVICE_URL?.trim().replace(/\/+$/, "");
+  if (!baseUrl) return null;
+
+  try {
+    const res = await fetch(`${baseUrl}/predict`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: AbortSignal.timeout(3000),
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (
+      typeof data?.score !== "number" ||
+      typeof data?.isAnomaly !== "boolean" ||
+      !Array.isArray(data?.forecast)
+    ) {
+      return null;
+    }
+    return data as RemoteMlResult;
+  } catch {
+    return null;
+  }
 }
