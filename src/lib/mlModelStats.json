@@ -1,15 +1,19 @@
 {
-  "modelVersion": "1.0.0",
-  "trainingSamples": 2400,
+  "modelVersion": "2.0.0",
+  "dataset": "UCI Real Dataset",
+  "trainingSamples": 174,
   "forecaster": {
     "algorithm": "GradientBoostingRegressor",
-    "mae": 6.42,
-    "r2": 0.9418
+    "mae": 25.71,
+    "r2": 0.8141,
+    "baselineLinearMae": 18.86,
+    "baselineLinearR2": 0.9041
   },
   "anomalyDetector": {
     "algorithm": "IsolationForest",
-    "precision": 0.8917,
+    "precision": 0.9524,
+    "recall": 0.9524,
     "normalRateMean": 0.16,
-    "normalSurchargeMean": 0.035
+    "normalSurchargeMean": 0.034
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   ResponsiveContainer,
@@ -40,6 +40,8 @@ import {
   ExternalLink,
   Printer,
   Eye,
+  BadgeCheck,
+  RotateCcw,
 } from "lucide-react";
 import { SAMPLE_BILLS } from "@/lib/sampleBills";
 import type { AnalysisResult } from "@/app/api/analyze/route";
@@ -53,9 +55,9 @@ type TabId = "overview" | "fees" | "simulator" | "action";
 
 const PIPELINE_STEPS = [
   { label: "Vision Extract", sub: "Nemotron 3.5 Super VL", icon: ScanEye },
+  { label: "Math Verification", sub: "Auto-Repair & Confidence", icon: BadgeCheck },
   { label: "ML Anomaly Model", sub: "Scoring & 12-mo Forecast", icon: Brain },
   { label: "Live Rate Search", sub: "Tavily Web Research", icon: Globe },
-  { label: "Deep Tariff Audit", sub: "Nemotron 3 Ultra 550B", icon: ShieldAlert },
   { label: "Accessible Action", sub: "Nemotron 3.5 Lightning", icon: MessageSquareText },
 ];
 
@@ -74,6 +76,9 @@ export default function Home() {
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [history, setHistory] = useState<SavedAudit[]>([]);
   const [activeTab, setActiveTab] = useState<TabId>("overview");
+  const [excludedFees, setExcludedFees] = useState<string[]>([]);
+  const [customEmail, setCustomEmail] = useState<string>("");
+  const [showChecks, setShowChecks] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState(false);
   const [largeText, setLargeText] = useState(false);
@@ -82,7 +87,6 @@ export default function Home() {
   const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Load saved theme & bill history from browser localStorage
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("wattwise-theme");
     if (savedTheme === "dark") setDarkMode(true);
@@ -139,8 +143,18 @@ export default function Home() {
     setResult(null);
     setUploadedName(null);
     setUploadedPreviewUrl(null);
+    setExcludedFees([]);
+    setCustomEmail("");
+    setShowChecks(false);
     setErrorMsg(null);
     setActiveTab("overview");
+  }
+
+  function hydrateAudit(audit: AnalysisResult) {
+    setResult(audit);
+    setExcludedFees([]);
+    setCustomEmail(audit.disputeEmail);
+    setShowChecks(false);
   }
 
   async function runAudit(billId: string) {
@@ -164,7 +178,7 @@ export default function Home() {
         setErrorMsg(data.error || "Something went wrong.");
       } else {
         const audit = data as AnalysisResult;
-        setResult(audit);
+        hydrateAudit(audit);
         saveToHistory(audit);
       }
     } catch {
@@ -210,7 +224,7 @@ export default function Home() {
           setErrorMsg(data.error || "Could not analyze this image.");
         } else {
           const audit = data as AnalysisResult;
-          setResult(audit);
+          hydrateAudit(audit);
           saveToHistory(audit);
         }
       } catch {
@@ -222,6 +236,45 @@ export default function Home() {
     };
     reader.readAsDataURL(file);
   }
+
+  function toggleFee(label: string) {
+    if (!result) return;
+    setExcludedFees((prev) => {
+      const next = prev.includes(label)
+        ? prev.filter((item) => item !== label)
+        : [...prev, label];
+
+      // Keep dispute email synced with selected disputable items
+      const sym = result.currency || "$";
+      const activeItems = result.bill.lineItems.filter(
+        (i) => i.disputable && !next.includes(i.label)
+      );
+      const totalDisputed = activeItems.reduce((s, i) => s + i.amount, 0);
+      const listBlock =
+        activeItems.length > 0
+          ? activeItems
+              .map((i) => `- ${i.label}: ${sym}${i.amount.toFixed(2)}`)
+              .join("\n")
+          : "- (Rate comparison review only)";
+
+      setCustomEmail(
+        `Subject: Account Billing Review & Request to Remove Optional Fees\n\nHello ${result.bill.provider} Billing Team,\n\nI recently reviewed my ${result.bill.period} electricity statement totaling ${sym}${result.bill.totalAmount.toFixed(2)} for ${result.bill.kwhUsed} kWh. I noticed my rate (${sym}${result.bill.ratePerKwh.toFixed(2)}/kWh) is above comparable fixed offers, along with ${sym}${totalDisputed.toFixed(2)} in flagged charges:\n${listBlock}\n\nPlease confirm which optional fees can be removed and share your lowest available fixed-rate tariff.\n\nThank you,\n[Your Name]`
+      );
+      return next;
+    });
+  }
+
+  const liveMetrics = useMemo(() => {
+    if (!result) return { disputableTotal: 0, annualSavings: 0, monthlySavings: 0 };
+    const excludedSum = result.bill.lineItems
+      .filter((i) => i.disputable && excludedFees.includes(i.label))
+      .reduce((s, i) => s + i.amount, 0);
+
+    const disputableTotal = Math.max(0, result.disputableTotal - excludedSum);
+    const monthlySavings = Math.max(0, result.monthlySavings - excludedSum);
+    const annualSavings = Math.round(monthlySavings * 12);
+    return { disputableTotal, monthlySavings, annualSavings };
+  }, [result, excludedFees]);
 
   function toggleReadAloud() {
     if (!result || typeof window === "undefined") return;
@@ -237,8 +290,8 @@ export default function Home() {
   }
 
   async function copyEmail() {
-    if (!result) return;
-    await navigator.clipboard.writeText(result.disputeEmail);
+    if (!customEmail) return;
+    await navigator.clipboard.writeText(customEmail);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -258,8 +311,10 @@ export default function Home() {
   const mailtoHref = result
     ? `mailto:?subject=${encodeURIComponent(
         `Account Billing Review - ${result.bill.provider}`
-      )}&body=${encodeURIComponent(result.disputeEmail)}`
+      )}&body=${encodeURIComponent(customEmail)}`
     : "#";
+
+  const verification = result?.verification;
 
   return (
     <main
@@ -270,7 +325,7 @@ export default function Home() {
         backgroundSize: "24px 24px",
       }}
       className={`min-h-screen transition-colors duration-200 ${
-        darkMode ? "bg-[#0a0e12] text-zinc-100" : "bg-[#f6f7f4] text-zinc-900"
+        darkMode ? "bg-[#0a0e12] text-zinc-100" : "bg-[#f1f3ef] text-zinc-900"
       } ${largeText ? "text-lg" : "text-base"}`}
     >
       {/* Top Navigation */}
@@ -387,12 +442,11 @@ export default function Home() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35 }}
           >
-            {/* Rich Deep-Forest Hero Card for Contrast & Life */}
-            <section className="mb-8 overflow-hidden rounded-3xl border border-emerald-900/40 bg-[#064e3b] px-7 py-10 text-white shadow-lg sm:px-10">
+            <section className="mb-8 overflow-hidden rounded-3xl border border-emerald-900/40 bg-[#053b2c] px-7 py-10 text-white sm:px-10">
               <div className="max-w-3xl">
                 <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-950/60 px-3.5 py-1 text-xs font-semibold text-emerald-200">
                   <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  Free • English &amp; Hebrew • Nebius Token Factory + NVIDIA Nemotron
+                  Free • English &amp; Hebrew • Self-Verifying AI + ML
                 </div>
                 <h2 className="text-3xl font-black tracking-tight sm:text-5xl">
                   Stop overpaying on your{" "}
@@ -400,8 +454,8 @@ export default function Home() {
                 </h2>
                 <p className="mt-4 max-w-2xl text-sm leading-relaxed text-emerald-100/90 sm:text-base">
                   Drop a screenshot of your utility bill—or test a 1-click sample
-                  below—to uncover hidden riders, run ML anomaly &amp; 12-month
-                  forecasts, and generate a ready-to-send dispute email.
+                  below—to uncover hidden riders, verify every line-item sum,
+                  forecast 12-month savings, and draft a ready-to-send dispute email.
                 </p>
               </div>
             </section>
@@ -426,7 +480,7 @@ export default function Home() {
                       ? "border-teal-500 bg-teal-500/10"
                       : darkMode
                       ? "border-zinc-700 bg-[#11181c] hover:border-emerald-500"
-                      : "border-zinc-300 bg-white hover:border-[#064e3b] hover:bg-emerald-50/30"
+                      : "border-zinc-300 bg-white hover:border-[#053b2c] hover:bg-emerald-50/30"
                   }`}
                 >
                   <input
@@ -515,7 +569,7 @@ export default function Home() {
               darkMode={darkMode}
               onSelect={(audit) => {
                 setUploadedPreviewUrl(null);
-                setResult(audit.result);
+                hydrateAudit(audit.result);
                 setActiveTab("overview");
               }}
               onClear={clearHistory}
@@ -527,8 +581,8 @@ export default function Home() {
                 {
                   icon: ScanEye,
                   accent: "text-teal-600",
-                  title: "1. Vision Extraction",
-                  desc: "NVIDIA Nemotron 3.5 Super VL reads tariffs, kWh, and hidden riders in English or Hebrew.",
+                  title: "1. Vision + Math Check",
+                  desc: "Nemotron 3.5 Super VL extracts tariffs & riders, then auto-verifies line sums against your total.",
                 },
                 {
                   icon: Brain,
@@ -590,7 +644,7 @@ export default function Home() {
                       animate={{ scale: i === activeStep ? 1.03 : 1 }}
                       className={`rounded-xl border p-4 transition ${
                         active
-                          ? "border-emerald-700 bg-[#064e3b] text-white"
+                          ? "border-emerald-700 bg-[#053b2c] text-white"
                           : darkMode
                           ? "border-zinc-800 bg-zinc-950 text-zinc-500"
                           : "border-zinc-200 bg-stone-50 text-zinc-400"
@@ -621,12 +675,30 @@ export default function Home() {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-xl font-extrabold">{result.bill.provider}</h2>
-                    <span className="rounded-full bg-[#064e3b] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                    <span className="rounded-full bg-[#053b2c] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
                       {result.mode === "live" ? "LIVE Nebius API" : "Smart Demo"}
                     </span>
                     <span className="rounded-full bg-teal-600/15 px-2.5 py-0.5 text-[11px] font-semibold text-teal-600">
                       {result.detectedLanguage}
                     </span>
+                    {verification && (
+                      <button
+                        type="button"
+                        onClick={() => setShowChecks((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold transition ${
+                          verification.status === "warning"
+                            ? "bg-amber-500/20 text-amber-600 hover:bg-amber-500/30"
+                            : "bg-emerald-600/15 text-emerald-600 hover:bg-emerald-600/25"
+                        }`}
+                      >
+                        <BadgeCheck className="h-3.5 w-3.5" />
+                        {verification.status === "repaired"
+                          ? `Auto-Repaired • ${verification.confidenceScore}%`
+                          : verification.status === "verified"
+                          ? `Math Verified • ${verification.confidenceScore}%`
+                          : `Needs Review • ${verification.confidenceScore}%`}
+                      </button>
+                    )}
                   </div>
                   <p className={`mt-1 text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
                     {result.bill.period} • {result.bill.kwhUsed} kWh • Current Bill:{" "}
@@ -645,25 +717,46 @@ export default function Home() {
                 </button>
               </div>
 
+              {/* Expandable Self-Verification Checks */}
+              {verification && showChecks && (
+                <div
+                  className={`mt-4 grid gap-3 rounded-xl border p-4 sm:grid-cols-3 ${
+                    darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"
+                  }`}
+                >
+                  {verification.checks.map((chk) => (
+                    <div key={chk.name} className="text-xs">
+                      <div className="flex items-center justify-between gap-2 font-bold">
+                        <span>{chk.name}</span>
+                        <span className={chk.passed ? "text-emerald-600" : "text-amber-600"}>
+                          {chk.passed ? "PASS" : "CHECK"}
+                        </span>
+                      </div>
+                      <p className="mt-1 opacity-70">{chk.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {result.note && (
                 <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-600 dark:text-amber-400">
                   {result.note}
                 </div>
               )}
 
-              {/* Featured Deep-Forest Savings Card + 2 Crisp Contrast Metric Cards */}
+              {/* 3 KPI Cards */}
               <div className="mt-5 grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl border border-emerald-800 bg-[#064e3b] p-4 text-white">
+                <div className="rounded-xl border border-emerald-800 bg-[#053b2c] p-4 text-white">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-200">
                     <TrendingDown className="h-4 w-4" /> Est. Annual Savings
                     <InfoTip
                       darkMode={true}
-                      text="Estimated money saved over 12 months by switching plans and removing flagged optional fees."
+                      text="Updates live if you uncheck fees in the Flagged Fees tab."
                     />
                   </div>
                   <div className="mt-1.5 font-mono text-3xl font-black tabular-nums">
                     {sym}
-                    {result.annualSavings.toFixed(0)}
+                    {liveMetrics.annualSavings.toFixed(0)}
                     <span className="font-sans text-sm font-semibold text-emerald-200/80">
                       /yr
                     </span>
@@ -690,15 +783,15 @@ export default function Home() {
 
                 <div className={`rounded-xl border p-4 ${darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"}`}>
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-rose-500">
-                    <Receipt className="h-4 w-4" /> Disputable Fees
+                    <Receipt className="h-4 w-4" /> Selected Disputable Fees
                     <InfoTip
                       darkMode={darkMode}
-                      text="Optional riders, bundles, or maintenance fees on your bill that you can usually cancel or question."
+                      text="Optional riders or add-ons currently selected to include in your dispute email."
                     />
                   </div>
                   <div className="mt-1.5 font-mono text-3xl font-black tabular-nums">
                     {sym}
-                    {result.disputableTotal.toFixed(2)}
+                    {liveMetrics.disputableTotal.toFixed(2)}
                   </div>
                 </div>
               </div>
@@ -714,7 +807,9 @@ export default function Home() {
                 const isActive = activeTab === tab.id;
                 const badgeCount =
                   tab.id === "fees"
-                    ? result.bill.lineItems.filter((i) => i.disputable).length
+                    ? result.bill.lineItems.filter(
+                        (i) => i.disputable && !excludedFees.includes(i.label)
+                      ).length
                     : null;
 
                 return (
@@ -733,7 +828,7 @@ export default function Home() {
                     {isActive && (
                       <motion.span
                         layoutId="activeTabPill"
-                        className="absolute inset-0 rounded-xl bg-[#064e3b]"
+                        className="absolute inset-0 rounded-xl bg-[#053b2c]"
                         transition={{ type: "spring", bounce: 0.2, duration: 0.35 }}
                       />
                     )}
@@ -768,7 +863,6 @@ export default function Home() {
                   transition={{ duration: 0.2 }}
                   className="space-y-6"
                 >
-                  {/* Side-by-Side Vision Evidence Card (shown when a real bill image was uploaded) */}
                   {uploadedPreviewUrl && (
                     <section className={`rounded-2xl border p-6 ${cardClass}`}>
                       <div className="mb-4 flex items-center gap-2">
@@ -918,7 +1012,7 @@ export default function Home() {
                     <div>
                       <h3 className="text-lg font-bold">Line-by-Line Bill Audit</h3>
                       <p className={`text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
-                        Flagged items are optional riders or charges worth disputing
+                        Click any flagged fee to include or exclude it from your dispute email &amp; savings
                       </p>
                     </div>
                     <button
@@ -931,46 +1025,68 @@ export default function Home() {
                   </div>
 
                   <div className="grid gap-3 md:grid-cols-2">
-                    {result.bill.lineItems.map((item) => (
-                      <div
-                        key={item.label}
-                        className={`rounded-xl border p-4 ${
-                          item.disputable
-                            ? darkMode
-                              ? "border-rose-500/40 bg-rose-950/25"
-                              : "border-rose-200 bg-rose-50/70"
-                            : darkMode
-                            ? "border-zinc-800 bg-zinc-950/70"
-                            : "border-zinc-200 bg-stone-50"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <span
-                              className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
-                                item.disputable
-                                  ? "bg-rose-600 text-white"
-                                  : darkMode
-                                  ? "bg-zinc-800 text-zinc-300"
-                                  : "bg-zinc-200 text-zinc-700"
-                              }`}
-                            >
-                              {item.disputable ? "Flagged • Disputable" : item.category}
+                    {result.bill.lineItems.map((item) => {
+                      const isExcluded = excludedFees.includes(item.label);
+                      return (
+                        <div
+                          key={item.label}
+                          onClick={() => item.disputable && toggleFee(item.label)}
+                          className={`rounded-xl border p-4 transition ${
+                            item.disputable ? "cursor-pointer" : ""
+                          } ${
+                            item.disputable && !isExcluded
+                              ? darkMode
+                                ? "border-rose-500/50 bg-rose-950/25"
+                                : "border-rose-200 bg-rose-50/70"
+                              : darkMode
+                              ? "border-zinc-800 bg-zinc-950/70 opacity-80"
+                              : "border-zinc-200 bg-stone-50 opacity-85"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-2.5">
+                              {item.disputable && (
+                                <input
+                                  type="checkbox"
+                                  checked={!isExcluded}
+                                  onChange={() => toggleFee(item.label)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  aria-label={`Include ${item.label} in dispute`}
+                                  className="mt-1 h-4 w-4 cursor-pointer accent-emerald-600"
+                                />
+                              )}
+                              <div>
+                                <span
+                                  className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                    item.disputable && !isExcluded
+                                      ? "bg-rose-600 text-white"
+                                      : darkMode
+                                      ? "bg-zinc-800 text-zinc-300"
+                                      : "bg-zinc-200 text-zinc-700"
+                                  }`}
+                                >
+                                  {item.disputable
+                                    ? isExcluded
+                                      ? "Excluded by you"
+                                      : "Flagged • Disputable"
+                                    : item.category}
+                                </span>
+                                <h4 className="mt-2 font-bold">{item.label}</h4>
+                              </div>
+                            </div>
+                            <span className="font-mono text-lg font-black tabular-nums">
+                              {sym}
+                              {item.amount.toFixed(2)}
                             </span>
-                            <h4 className="mt-2 font-bold">{item.label}</h4>
                           </div>
-                          <span className="font-mono text-lg font-black tabular-nums">
-                            {sym}
-                            {item.amount.toFixed(2)}
-                          </span>
+                          {item.note && (
+                            <p className="mt-2 text-xs leading-relaxed opacity-75">
+                              {item.note}
+                            </p>
+                          )}
                         </div>
-                        {item.note && (
-                          <p className="mt-2 text-xs leading-relaxed opacity-75">
-                            {item.note}
-                          </p>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </motion.div>
               )}
@@ -988,7 +1104,7 @@ export default function Home() {
                     currentMonthlyBill={result.bill.totalAmount}
                     optimizedMonthlyBill={Math.max(
                       0,
-                      result.bill.totalAmount - result.monthlySavings
+                      result.bill.totalAmount - liveMetrics.monthlySavings
                     )}
                     kwhUsed={result.bill.kwhUsed}
                     darkMode={darkMode}
@@ -1009,9 +1125,21 @@ export default function Home() {
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2 font-bold">
                         <Mail className="h-5 w-5 text-teal-600" />
-                        Ready-to-Send Dispute &amp; Rate Review Email
+                        Editable Dispute &amp; Rate Review Email
                       </div>
-                      <div className="flex items-center gap-2 print:hidden">
+                      <div className="flex flex-wrap items-center gap-2 print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => setCustomEmail(result.disputeEmail)}
+                          className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                            darkMode
+                              ? "border-zinc-700 hover:bg-zinc-800"
+                              : "border-zinc-300 hover:bg-stone-100"
+                          }`}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Reset
+                        </button>
                         <button
                           type="button"
                           onClick={copyEmail}
@@ -1032,13 +1160,16 @@ export default function Home() {
                         </a>
                       </div>
                     </div>
-                    <pre
-                      className={`whitespace-pre-wrap rounded-xl p-5 font-sans text-sm leading-relaxed ${
-                        darkMode ? "border border-zinc-800 bg-zinc-950/70 text-zinc-200" : "border border-zinc-200 bg-stone-50 text-zinc-800"
+                    <textarea
+                      value={customEmail}
+                      onChange={(e) => setCustomEmail(e.target.value)}
+                      rows={13}
+                      className={`w-full rounded-xl p-5 font-sans text-sm leading-relaxed outline-none ${
+                        darkMode
+                          ? "border border-zinc-800 bg-zinc-950/70 text-zinc-200 focus:border-emerald-500"
+                          : "border border-zinc-200 bg-stone-50 text-zinc-800 focus:border-[#053b2c]"
                       }`}
-                    >
-                      {result.disputeEmail}
-                    </pre>
+                    />
                   </section>
 
                   <TransparencyPanel

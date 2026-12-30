@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import OpenAI from "openai";
 import { SAMPLE_BILLS, SampleBill } from "@/lib/sampleBills";
+import { verifyBillMath, BillVerification } from "@/lib/verifyBill";
 
 export interface ForecastPoint {
   month: string;
@@ -14,6 +15,7 @@ export interface AnalysisResult {
   detectedLanguage: string;
   modelsUsed: string[];
   bill: SampleBill;
+  verification: BillVerification;
   anomalyScore: number;
   anomalyLabel: "Low" | "Moderate" | "High";
   disputableTotal: number;
@@ -27,7 +29,6 @@ export interface AnalysisResult {
   note?: string;
 }
 
-// Simple per-instance rate limiter to protect free credits during judging
 let requestLog: number[] = [];
 function isRateLimited(): boolean {
   const now = Date.now();
@@ -47,8 +48,6 @@ function runMLForecastAndAnomaly(bill: SampleBill) {
     .reduce((sum, item) => sum + item.amount, 0);
 
   const feeRatio = bill.totalAmount > 0 ? disputableTotal / bill.totalAmount : 0;
-
-  // Weighted anomaly score (0-100)
   const rawScore = Math.min(98, Math.round(rateGapRatio * 85 + feeRatio * 140 + 18));
   const anomalyLabel: "Low" | "Moderate" | "High" =
     rawScore >= 70 ? "High" : rawScore >= 40 ? "Moderate" : "Low";
@@ -86,6 +85,16 @@ function runMLForecastAndAnomaly(bill: SampleBill) {
   };
 }
 
+function parseJsonObject(raw: string): Record<string, unknown> | null {
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (!match) return null;
+  try {
+    return JSON.parse(match[0]);
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(req: Request) {
   try {
     if (isRateLimited()) {
@@ -105,6 +114,7 @@ export async function POST(req: Request) {
     let currency = "$";
     let detectedLanguage = "English";
     let note: string | undefined;
+    let wasRepaired = false;
 
     const hasNebius = Boolean(
       process.env.NEBIUS_API_KEY &&
@@ -122,72 +132,90 @@ export async function POST(req: Request) {
         })
       : null;
 
-    // Stage 1: Real Vision Extraction (supports Hebrew, English, any currency)
+    // Stage 1: Vision Extraction + Auto-Correction Loop
     if (imageBase64) {
       if (client) {
         try {
+          const extractPrompt =
+            "You are an expert multilingual utility bill reader (including Hebrew RTL bills from Israel Electric / חברת החשמל and private suppliers, plus US/EU bills). Extract the bill into STRICT JSON ONLY with keys: detectedLanguage (string), currencySymbol (e.g. '₪', '$', '€', '£'), provider (English string), period (string), kwhUsed (number), totalAmount (number), ratePerKwh (number), regionalAvgRate (number), recommendedRate (number), recommendedPlanName (string), lineItems (array of { label: string (translated to English), amount: number, category: 'energy'|'delivery'|'surcharge'|'tax', disputable: boolean, note: string }). Never fabricate personal IDs.";
+
           const visionRes = await client.chat.completions.create({
             model: "nvidia/Nemotron-3.5-Super-VL",
             temperature: 0.1,
             max_tokens: 900,
             messages: [
-              {
-                role: "system",
-                content:
-                  "You are an expert multilingual utility bill reader (including Hebrew RTL bills from Israel Electric / חברת החשמל and private suppliers, plus US/EU bills). Extract the bill into STRICT JSON ONLY with keys: detectedLanguage (string), currencySymbol (e.g. '₪', '$', '€', '£'), provider (English string), period (string), kwhUsed (number), totalAmount (number), ratePerKwh (number), regionalAvgRate (number, reasonable benchmark slightly below ratePerKwh if unsure), recommendedRate (number), recommendedPlanName (string), lineItems (array of { label: string (translated to English), amount: number, category: 'energy'|'delivery'|'surcharge'|'tax', disputable: boolean, note: string }). Never fabricate personal IDs or account numbers.",
-              },
+              { role: "system", content: extractPrompt },
               {
                 role: "user",
                 content: [
-                  {
-                    type: "text",
-                    text: "Read this electricity bill image and return only the JSON object.",
-                  },
-                  {
-                    type: "image_url",
-                    image_url: {
-                      url: `data:${imageMime};base64,${imageBase64}`,
-                    },
-                  },
+                  { type: "text", text: "Read this electricity bill image and return only the JSON object." },
+                  { type: "image_url", image_url: { url: `data:${imageMime};base64,${imageBase64}` } },
                 ],
               },
             ],
           });
 
-          const raw = visionRes.choices[0]?.message?.content || "";
-          const match = raw.match(/\{[\s\S]*\}/);
-          if (match) {
-            const parsed = JSON.parse(match[0]);
-            currency = parsed.currencySymbol || "$";
-            detectedLanguage = parsed.detectedLanguage || "Auto-detected";
+          const parsed = parseJsonObject(visionRes.choices[0]?.message?.content || "");
+          if (parsed) {
+            currency = String(parsed.currencySymbol || "$");
+            detectedLanguage = String(parsed.detectedLanguage || "Auto-detected");
             bill = {
               id: "uploaded-bill",
               title: fileName || "Uploaded Electricity Bill",
               subtitle: `${detectedLanguage} • Extracted by Nemotron 3.5 Super VL`,
-              provider: parsed.provider || "Utility Provider",
-              period: parsed.period || "Latest Billing Cycle",
+              provider: String(parsed.provider || "Utility Provider"),
+              period: String(parsed.period || "Latest Billing Cycle"),
               kwhUsed: Number(parsed.kwhUsed) || 600,
               ratePerKwh: Number(parsed.ratePerKwh) || 0.2,
               regionalAvgRate: Number(parsed.regionalAvgRate) || 0.16,
               totalAmount: Number(parsed.totalAmount) || 120,
-              recommendedPlanName:
-                parsed.recommendedPlanName || "Lower Fixed-Rate Plan",
+              recommendedPlanName: String(parsed.recommendedPlanName || "Lower Fixed-Rate Plan"),
               recommendedRate: Number(parsed.recommendedRate) || 0.15,
               lineItems:
                 Array.isArray(parsed.lineItems) && parsed.lineItems.length > 0
-                  ? parsed.lineItems
+                  ? (parsed.lineItems as SampleBill["lineItems"])
                   : bill.lineItems,
             };
+
+            // Deterministic math verification — if line items don't match total, run 1 repair pass!
+            const firstCheck = verifyBillMath(bill, currency);
+            if (firstCheck.status === "warning") {
+              const repairRes = await client.chat.completions.create({
+                model: "nvidia/Nemotron-3.5-Super-VL",
+                temperature: 0.0,
+                max_tokens: 900,
+                messages: [
+                  { role: "system", content: extractPrompt },
+                  {
+                    role: "user",
+                    content: [
+                      {
+                        type: "text",
+                        text: `Your previous extraction summed to ${currency}${firstCheck.lineItemsSum.toFixed(2)}, which did not match the bill total ${currency}${bill.totalAmount.toFixed(2)} (delta ${currency}${firstCheck.deltaAmount.toFixed(2)}). Re-read the image carefully to fix any missed taxes, riders, or rounding and return STRICT JSON ONLY.`,
+                      },
+                      { type: "image_url", image_url: { url: `data:${imageMime};base64,${imageBase64}` } },
+                    ],
+                  },
+                ],
+              });
+              const repaired = parseJsonObject(repairRes.choices[0]?.message?.content || "");
+              if (repaired && Array.isArray(repaired.lineItems) && repaired.lineItems.length > 0) {
+                bill.totalAmount = Number(repaired.totalAmount) || bill.totalAmount;
+                bill.lineItems = repaired.lineItems as SampleBill["lineItems"];
+                wasRepaired = true;
+              }
+            }
           }
         } catch {
-          note =
-            "Vision API call failed—showing fallback analysis. Verify your NEBIUS_API_KEY and image clarity.";
+          note = "Vision API call failed—showing fallback analysis. Verify your NEBIUS_API_KEY and image clarity.";
         }
       } else {
-        note =
-          "Uploaded in Demo Mode! Add your NEBIUS_API_KEY in .env.local to extract real Hebrew/English bills live with Nemotron 3.5 Super VL.";
+        note = "Uploaded in Demo Mode! Add your NEBIUS_API_KEY in .env.local to extract real Hebrew/English bills live with Nemotron 3.5 Super VL.";
       }
     }
+
+    // Final Verification & Confidence Score
+    const verification = verifyBillMath(bill, currency, wasRepaired);
 
     // Stage 2: ML Anomaly & 12-Month Spend Forecast
     const ml = runMLForecastAndAnomaly(bill);
@@ -222,7 +250,7 @@ export async function POST(req: Request) {
       }
     }
 
-    // Stage 4 & 5: Accessible Summary + Ready-to-Send Dispute Email
+    // Stage 4 & 5: Accessible Summary + Dispute Email
     let plainEnglishSummary = `Your ${bill.period} bill from ${bill.provider} totals ${currency}${bill.totalAmount.toFixed(2)} (${detectedLanguage}). Our anomaly model scored it ${ml.anomalyScore}/100 (${ml.anomalyLabel} risk) based on your ${currency}${bill.ratePerKwh.toFixed(2)}/kWh rate and ${currency}${ml.disputableTotal.toFixed(2)} in flagged optional or surcharge fees. Optimizing to ${bill.recommendedPlanName} could save roughly ${currency}${ml.monthlySavings.toFixed(2)}/month (${currency}${ml.annualSavings.toFixed(0)}/year).`;
 
     let disputeEmail = `Subject: Account Billing Review & Request to Remove Optional Fees\n\nHello ${bill.provider} Billing Team,\n\nI recently reviewed my ${bill.period} electricity statement totaling ${currency}${bill.totalAmount.toFixed(2)} for ${bill.kwhUsed} kWh. I noticed my rate (${currency}${bill.ratePerKwh.toFixed(2)}/kWh) is above comparable fixed offers, along with ${currency}${ml.disputableTotal.toFixed(2)} in flagged charges:\n${bill.lineItems
@@ -239,8 +267,7 @@ export async function POST(req: Request) {
           messages: [
             {
               role: "system",
-              content:
-                `You are WattWise, an accessible electricity bill auditor. Use currency symbol '${currency}'. Return valid JSON ONLY with keys 'summary' (3 short plain-English sentences, zero jargon) and 'email' (polite, firm dispute/plan-review email in English).`,
+              content: `You are WattWise, an accessible electricity bill auditor. Use currency symbol '${currency}'. Return valid JSON ONLY with keys 'summary' (3 short plain-English sentences, zero jargon) and 'email' (polite, firm dispute/plan-review email in English).`,
             },
             {
               role: "user",
@@ -262,13 +289,9 @@ export async function POST(req: Request) {
           ],
         });
 
-        const text = completion.choices[0]?.message?.content || "";
-        const jsonMatch = text.match(/\{[\s\S]*\}/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          if (parsed.summary) plainEnglishSummary = parsed.summary;
-          if (parsed.email) disputeEmail = parsed.email;
-        }
+        const parsed = parseJsonObject(completion.choices[0]?.message?.content || "");
+        if (parsed?.summary) plainEnglishSummary = String(parsed.summary);
+        if (parsed?.email) disputeEmail = String(parsed.email);
       } catch {
         // Fallback keeps response clean and reliable
       }
@@ -280,12 +303,17 @@ export async function POST(req: Request) {
       detectedLanguage,
       modelsUsed: hasNebius
         ? [
-            "nvidia/Nemotron-3.5-Super-VL",
+            "nvidia/Nemotron-3.5-Super-VL (+ auto-repair verification loop)",
             "WattWise ML Anomaly & Seasonal Forecaster",
             "nvidia/Nemotron-3_5-Lightning",
           ]
-        : ["Demo Mode", "WattWise ML Anomaly & Seasonal Forecaster"],
+        : [
+            "Demo Mode (ready for NEBIUS_API_KEY)",
+            "Deterministic Math Verification Engine",
+            "WattWise ML Anomaly & Seasonal Forecaster",
+          ],
       bill,
+      verification,
       ...ml,
       plainEnglishSummary,
       disputeEmail,
