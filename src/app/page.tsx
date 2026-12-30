@@ -43,6 +43,8 @@ import {
   BadgeCheck,
   RotateCcw,
   Activity,
+  Gauge,
+  X,
 } from "lucide-react";
 import { SAMPLE_BILLS } from "@/lib/sampleBills";
 import type { AnalysisResult } from "@/app/api/analyze/route";
@@ -57,7 +59,7 @@ type TabId = "overview" | "fees" | "simulator" | "action";
 
 const PIPELINE_STEPS = [
   { label: "Vision Extract", sub: "Nemotron 3.5 Super VL", icon: ScanEye },
-  { label: "Math Verification", sub: "Auto-Repair & Confidence", icon: BadgeCheck },
+  { label: "Math + Meter Check", sub: "Verify & Cross-Check", icon: BadgeCheck },
   { label: "ML Anomaly Model", sub: "Trained Weights & Forecast", icon: Brain },
   { label: "Live Rate Search", sub: "Tavily Web Research", icon: Globe },
   { label: "Accessible Action", sub: "Nemotron 3.5 Lightning", icon: MessageSquareText },
@@ -74,6 +76,13 @@ export default function Home() {
   const [uploadedName, setUploadedName] = useState<string | null>(null);
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
   const [pdfMetaLabel, setPdfMetaLabel] = useState<string | null>(null);
+
+  // Optional physical electric meter photo for multi-image cross-check
+  const [meterFileName, setMeterFileName] = useState<string | null>(null);
+  const [meterPreviewUrl, setMeterPreviewUrl] = useState<string | null>(null);
+  const [meterBase64, setMeterBase64] = useState<string | null>(null);
+  const [meterMime, setMeterMime] = useState<string>("image/jpeg");
+
   const [loading, setLoading] = useState(false);
   const [activeStep, setActiveStep] = useState(-1);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -89,7 +98,9 @@ export default function Home() {
   const [speaking, setSpeaking] = useState(false);
   const [copied, setCopied] = useState(false);
   const [dragActive, setDragActive] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const meterInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const savedTheme = window.localStorage.getItem("wattwise-theme");
@@ -144,6 +155,12 @@ export default function Home() {
     return () => window.clearInterval(timer);
   }
 
+  function clearMeterPhoto() {
+    setMeterFileName(null);
+    setMeterPreviewUrl(null);
+    setMeterBase64(null);
+  }
+
   function resetToHome() {
     if (typeof window !== "undefined") window.speechSynthesis.cancel();
     setSpeaking(false);
@@ -167,6 +184,24 @@ export default function Home() {
     setShowTrace(false);
   }
 
+  function handleMeterFile(file: File | undefined) {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setErrorMsg("Please upload a meter photo under 4 MB (PNG, JPG, or WebP).");
+      return;
+    }
+    setErrorMsg(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      setMeterFileName(file.name);
+      setMeterPreviewUrl(dataUrl);
+      setMeterBase64(dataUrl.split(",")[1] || null);
+      setMeterMime(file.type || "image/jpeg");
+    };
+    reader.readAsDataURL(file);
+  }
+
   async function runAudit(billId: string) {
     setUploadedName(null);
     setUploadedPreviewUrl(null);
@@ -183,7 +218,10 @@ export default function Home() {
         fetch("/api/analyze", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ billId }),
+          body: JSON.stringify({
+            billId,
+            ...(meterBase64 ? { meterBase64, meterMime } : {}),
+          }),
         }),
         new Promise((r) => setTimeout(r, 900)),
       ]);
@@ -227,6 +265,7 @@ export default function Home() {
           imageBase64: base64,
           imageMime: mimeType,
           fileName: displayFileName,
+          ...(meterBase64 ? { meterBase64, meterMime } : {}),
         }),
       });
       const data = await res.json();
@@ -372,6 +411,7 @@ export default function Home() {
 
   const verification = result?.verification;
   const trace = result?.pipelineTrace ?? [];
+  const meterCheck = result?.meterCrossCheck;
 
   return (
     <main
@@ -503,23 +543,24 @@ export default function Home() {
               <div className="max-w-3xl">
                 <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-950/60 px-3.5 py-1 text-xs font-semibold text-emerald-200">
                   <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  Free • PDF &amp; Image • English &amp; Hebrew • Self-Verifying AI + ML
+                  Free • PDF + Meter Photo Cross-Check • English &amp; Hebrew
                 </div>
                 <h2 className="text-3xl font-black tracking-tight sm:text-5xl">
                   Stop overpaying on your{" "}
                   <span className="text-emerald-300">electricity bill.</span>
                 </h2>
                 <p className="mt-4 max-w-2xl text-sm leading-relaxed text-emerald-100/90 sm:text-base">
-                  Drop a PDF or screenshot of your utility bill—or test a 1-click sample
-                  below—to uncover hidden riders, verify every line-item sum,
-                  forecast 12-month savings, and draft a ready-to-send dispute email.
+                  Drop a PDF or screenshot of your utility bill—optionally pair it
+                  with a photo of your physical electric meter to catch
+                  estimated-reading overcharges—and get a verified audit plus a
+                  ready-to-send dispute email.
                 </p>
               </div>
             </section>
 
             {/* Two-Column Intake */}
             <section className="grid gap-6 lg:grid-cols-12">
-              <div className="lg:col-span-5">
+              <div className="flex flex-col gap-3 lg:col-span-5">
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -532,7 +573,7 @@ export default function Home() {
                     handleFile(e.dataTransfer.files?.[0]);
                   }}
                   onClick={() => fileInputRef.current?.click()}
-                  className={`group flex h-full min-h-[280px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-8 text-center transition ${
+                  className={`group flex flex-1 min-h-[240px] cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-7 text-center transition ${
                     dragActive
                       ? "border-teal-500 bg-teal-500/10"
                       : darkMode
@@ -553,18 +594,75 @@ export default function Home() {
                   <div className="flex h-13 w-13 items-center justify-center rounded-2xl bg-teal-700 text-white shadow-sm transition group-hover:scale-105">
                     <Upload className="h-6 w-6" />
                   </div>
-                  <h3 className="mt-5 text-lg font-bold">Upload Your Bill</h3>
+                  <h3 className="mt-4 text-lg font-bold">Upload Your Bill</h3>
                   <p
-                    className={`mt-2 max-w-xs text-sm ${
+                    className={`mt-1.5 max-w-xs text-sm ${
                       darkMode ? "text-zinc-400" : "text-zinc-500"
                     }`}
                   >
-                    PDF (auto-stitched up to 2 pages), PNG, JPG, or WebP. Reads
-                    English &amp; Hebrew bills with automatic ₪ / $ / € / £ detection.
+                    PDF (up to 2 pages), PNG, JPG, or WebP. Reads English &amp;
+                    Hebrew bills with automatic ₪ / $ / € / £ detection.
                   </p>
-                  <span className="mt-5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition group-hover:bg-emerald-700">
+                  <span className="mt-4 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition group-hover:bg-emerald-700">
                     Choose PDF or Image
                   </span>
+                </div>
+
+                {/* Optional Multi-Image Physical Meter Photo */}
+                <div className={`rounded-2xl border p-4 ${cardClass}`}>
+                  <input
+                    ref={meterInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleMeterFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
+                  />
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 text-amber-600">
+                        <Gauge className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-1.5 text-xs font-bold">
+                          Optional: Physical Meter Photo
+                          <InfoTip
+                            darkMode={darkMode}
+                            text="Nemotron 3.5 Super VL compares your bill against your actual meter reading to catch estimated-reading overcharges in any market."
+                          />
+                        </div>
+                        <p className="text-[11px] opacity-65">
+                          {meterFileName
+                            ? `Attached: ${meterFileName}`
+                            : "Catch estimated-reading overbills"}
+                        </p>
+                      </div>
+                    </div>
+                    {meterFileName ? (
+                      <button
+                        type="button"
+                        onClick={clearMeterPhoto}
+                        aria-label="Remove meter photo"
+                        className="rounded-full p-1.5 text-rose-500 transition hover:bg-rose-500/10"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => meterInputRef.current?.click()}
+                        className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                          darkMode
+                            ? "border-zinc-700 hover:border-amber-500"
+                            : "border-zinc-300 hover:border-amber-600"
+                        }`}
+                      >
+                        Add Photo
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -574,7 +672,7 @@ export default function Home() {
                     Or Try a 1-Click Sample Bill
                   </span>
                   <span className="text-xs font-semibold text-teal-600">
-                    Instant demo
+                    {meterBase64 ? "With Meter Cross-Check" : "Instant demo"}
                   </span>
                 </div>
 
@@ -642,8 +740,8 @@ export default function Home() {
                 {
                   icon: ScanEye,
                   accent: "text-teal-600",
-                  title: "1. Vision + Math Check",
-                  desc: "Nemotron 3.5 Super VL extracts tariffs & riders from PDFs or photos, then auto-verifies line sums.",
+                  title: "1. Multi-Image Vision Check",
+                  desc: "Nemotron 3.5 Super VL extracts tariffs from PDFs/photos and cross-checks your physical electric meter.",
                 },
                 {
                   icon: Brain,
@@ -654,8 +752,8 @@ export default function Home() {
                 {
                   icon: Mail,
                   accent: "text-emerald-600",
-                  title: "3. Clear Action",
-                  desc: "Tavily verifies live rates in parallel while Nemotron Lightning drafts your plain-English dispute email.",
+                  title: "3. Actionable Dispute",
+                  desc: "Tavily verifies live rates in parallel while Nemotron Lightning drafts a meter-correction or fee dispute.",
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -759,6 +857,20 @@ export default function Home() {
                           ? `Math Verified • ${verification.confidenceScore}%`
                           : `Needs Review • ${verification.confidenceScore}%`}
                       </button>
+                    )}
+                    {meterCheck?.performed && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          meterCheck.status === "overbilled"
+                            ? "bg-rose-500/15 text-rose-500"
+                            : "bg-emerald-600/15 text-emerald-600"
+                        }`}
+                      >
+                        <Gauge className="h-3.5 w-3.5" />
+                        {meterCheck.status === "overbilled"
+                          ? `Meter Overbill: ${meterCheck.discrepancyKwh} kWh`
+                          : "Meter Verified"}
+                      </span>
                     )}
                     {trace.length > 0 && (
                       <button
@@ -995,6 +1107,104 @@ export default function Home() {
                   transition={{ duration: 0.2 }}
                   className="space-y-6"
                 >
+                  {/* Physical Meter Cross-Check Card */}
+                  {meterCheck?.performed && (
+                    <section
+                      className={`rounded-2xl border p-6 ${
+                        meterCheck.status === "overbilled"
+                          ? darkMode
+                            ? "border-rose-500/50 bg-rose-950/20"
+                            : "border-rose-200 bg-rose-50/60"
+                          : cardClass
+                      }`}
+                    >
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Gauge className="h-5 w-5 text-amber-600" />
+                          <h3 className="text-base font-bold">
+                            Physical Meter vs. Utility Bill Cross-Check
+                          </h3>
+                        </div>
+                        <span className="rounded-full bg-[#053b2c] px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
+                          {meterCheck.meterType}
+                        </span>
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-12">
+                        {meterPreviewUrl && (
+                          <div className="overflow-hidden rounded-xl border border-zinc-700/30 bg-black/5 md:col-span-4">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={meterPreviewUrl}
+                              alt="Uploaded physical electric meter"
+                              className="max-h-44 w-full object-contain"
+                            />
+                          </div>
+                        )}
+                        <div
+                          className={`space-y-3 ${
+                            meterPreviewUrl ? "md:col-span-8" : "md:col-span-12"
+                          }`}
+                        >
+                          <div className="grid grid-cols-3 gap-3">
+                            <div
+                              className={`rounded-xl border p-3 ${
+                                darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-white"
+                              }`}
+                            >
+                              <div className="text-[10px] font-bold uppercase opacity-60">
+                                Billed Reading
+                              </div>
+                              <div className="mt-1 font-mono text-base font-black">
+                                {meterCheck.billedReadingKwh.toLocaleString()} kWh
+                              </div>
+                            </div>
+                            <div
+                              className={`rounded-xl border p-3 ${
+                                darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-white"
+                              }`}
+                            >
+                              <div className="text-[10px] font-bold uppercase opacity-60">
+                                Physical Meter
+                              </div>
+                              <div className="mt-1 font-mono text-base font-black text-emerald-600">
+                                {meterCheck.actualMeterReadingKwh.toLocaleString()} kWh
+                              </div>
+                            </div>
+                            <div
+                              className={`rounded-xl border p-3 ${
+                                darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-white"
+                              }`}
+                            >
+                              <div className="text-[10px] font-bold uppercase opacity-60">
+                                Discrepancy
+                              </div>
+                              <div
+                                className={`mt-1 font-mono text-base font-black ${
+                                  meterCheck.status === "overbilled"
+                                    ? "text-rose-500"
+                                    : "text-emerald-600"
+                                }`}
+                              >
+                                {meterCheck.discrepancyKwh > 0 ? "+" : ""}
+                                {meterCheck.discrepancyKwh} kWh
+                                {meterCheck.estimatedOverchargeAmount > 0 && (
+                                  <span className="block font-sans text-xs font-semibold">
+                                    (~{sym}
+                                    {meterCheck.estimatedOverchargeAmount.toFixed(2)})
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                          <p className="text-xs leading-relaxed opacity-85">
+                            {meterCheck.explanation}
+                          </p>
+                        </div>
+                      </div>
+                    </section>
+                  )}
+
                   {uploadedPreviewUrl && (
                     <section className={`rounded-2xl border p-6 ${cardClass}`}>
                       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -1264,7 +1474,7 @@ export default function Home() {
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                       <div className="flex items-center gap-2 font-bold">
                         <Mail className="h-5 w-5 text-teal-600" />
-                        Editable Dispute &amp; Rate Review Email
+                        Editable Dispute &amp; Meter Correction Email
                       </div>
                       <div className="flex flex-wrap items-center gap-2 print:hidden">
                         <button
