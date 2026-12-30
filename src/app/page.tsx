@@ -42,9 +42,11 @@ import {
   Eye,
   BadgeCheck,
   RotateCcw,
+  Activity,
 } from "lucide-react";
 import { SAMPLE_BILLS } from "@/lib/sampleBills";
 import type { AnalysisResult } from "@/app/api/analyze/route";
+import { convertPdfToImage } from "@/lib/pdfToImage";
 import WhatIfSimulator from "@/components/WhatIfSimulator";
 import TransparencyPanel from "@/components/TransparencyPanel";
 import AskAssistant from "@/components/AskAssistant";
@@ -56,7 +58,7 @@ type TabId = "overview" | "fees" | "simulator" | "action";
 const PIPELINE_STEPS = [
   { label: "Vision Extract", sub: "Nemotron 3.5 Super VL", icon: ScanEye },
   { label: "Math Verification", sub: "Auto-Repair & Confidence", icon: BadgeCheck },
-  { label: "ML Anomaly Model", sub: "Scoring & 12-mo Forecast", icon: Brain },
+  { label: "ML Anomaly Model", sub: "Trained Weights & Forecast", icon: Brain },
   { label: "Live Rate Search", sub: "Tavily Web Research", icon: Globe },
   { label: "Accessible Action", sub: "Nemotron 3.5 Lightning", icon: MessageSquareText },
 ];
@@ -71,6 +73,7 @@ const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
 export default function Home() {
   const [uploadedName, setUploadedName] = useState<string | null>(null);
   const [uploadedPreviewUrl, setUploadedPreviewUrl] = useState<string | null>(null);
+  const [pdfMetaLabel, setPdfMetaLabel] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeStep, setActiveStep] = useState(-1);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -79,6 +82,7 @@ export default function Home() {
   const [excludedFees, setExcludedFees] = useState<string[]>([]);
   const [customEmail, setCustomEmail] = useState<string>("");
   const [showChecks, setShowChecks] = useState(false);
+  const [showTrace, setShowTrace] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [darkMode, setDarkMode] = useState(false);
   const [largeText, setLargeText] = useState(false);
@@ -130,11 +134,14 @@ export default function Home() {
     });
   }
 
-  async function animatePipeline() {
-    for (let i = 0; i < PIPELINE_STEPS.length; i++) {
-      setActiveStep(i);
-      await new Promise((r) => setTimeout(r, 290));
-    }
+  function startPipelineTicker() {
+    let step = 0;
+    setActiveStep(0);
+    const timer = window.setInterval(() => {
+      step = Math.min(step + 1, PIPELINE_STEPS.length - 1);
+      setActiveStep(step);
+    }, 320);
+    return () => window.clearInterval(timer);
   }
 
   function resetToHome() {
@@ -143,9 +150,11 @@ export default function Home() {
     setResult(null);
     setUploadedName(null);
     setUploadedPreviewUrl(null);
+    setPdfMetaLabel(null);
     setExcludedFees([]);
     setCustomEmail("");
     setShowChecks(false);
+    setShowTrace(false);
     setErrorMsg(null);
     setActiveTab("overview");
   }
@@ -155,24 +164,29 @@ export default function Home() {
     setExcludedFees([]);
     setCustomEmail(audit.disputeEmail);
     setShowChecks(false);
+    setShowTrace(false);
   }
 
   async function runAudit(billId: string) {
     setUploadedName(null);
     setUploadedPreviewUrl(null);
+    setPdfMetaLabel(null);
     setLoading(true);
     setResult(null);
     setErrorMsg(null);
     setCopied(false);
     setActiveTab("overview");
 
+    const stopTicker = startPipelineTicker();
     try {
-      await animatePipeline();
-      const res = await fetch("/api/analyze", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ billId }),
-      });
+      const [res] = await Promise.all([
+        fetch("/api/analyze", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ billId }),
+        }),
+        new Promise((r) => setTimeout(r, 900)),
+      ]);
       const data = await res.json();
       if (!res.ok) {
         setErrorMsg(data.error || "Something went wrong.");
@@ -184,55 +198,98 @@ export default function Home() {
     } catch {
       setErrorMsg("Network error—please make sure the server is running.");
     } finally {
+      stopTicker();
       setActiveStep(-1);
       setLoading(false);
     }
   }
 
-  function handleFile(file: File | undefined) {
+  async function submitImagePayload(
+    dataUrl: string,
+    mimeType: string,
+    displayFileName: string
+  ) {
+    const base64 = dataUrl.split(",")[1];
+    setUploadedName(displayFileName);
+    setUploadedPreviewUrl(dataUrl);
+    setLoading(true);
+    setResult(null);
+    setErrorMsg(null);
+    setCopied(false);
+    setActiveTab("overview");
+
+    const stopTicker = startPipelineTicker();
+    try {
+      const res = await fetch("/api/analyze", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          imageBase64: base64,
+          imageMime: mimeType,
+          fileName: displayFileName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || "Could not analyze this bill.");
+      } else {
+        const audit = data as AnalysisResult;
+        hydrateAudit(audit);
+        saveToHistory(audit);
+      }
+    } catch {
+      setErrorMsg("Network error while uploading the bill.");
+    } finally {
+      stopTicker();
+      setActiveStep(-1);
+      setLoading(false);
+    }
+  }
+
+  async function handleFile(file: File | undefined) {
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setErrorMsg("Please upload a PNG or JPG image under 4 MB.");
+    setErrorMsg(null);
+
+    const isPdf =
+      file.type === "application/pdf" ||
+      file.name.toLowerCase().endsWith(".pdf");
+
+    if (isPdf) {
+      if (file.size > 10 * 1024 * 1024) {
+        setErrorMsg("Please upload a PDF bill under 10 MB.");
+        return;
+      }
+      setLoading(true);
+      setUploadedName(`${file.name} (rendering PDF...)`);
+      setActiveStep(0);
+      try {
+        const converted = await convertPdfToImage(file, 2);
+        setPdfMetaLabel(
+          `PDF converted (${converted.renderedPages}/${converted.totalPages} ${
+            converted.totalPages === 1 ? "page" : "pages"
+          })`
+        );
+        await submitImagePayload(converted.dataUrl, "image/jpeg", file.name);
+      } catch {
+        setLoading(false);
+        setActiveStep(-1);
+        setErrorMsg(
+          "Could not read this PDF. Try a non-password-protected PDF or a PNG/JPG screenshot."
+        );
+      }
       return;
     }
 
+    if (file.size > 4 * 1024 * 1024) {
+      setErrorMsg("Please upload a PNG, JPG, or WebP image under 4 MB.");
+      return;
+    }
+
+    setPdfMetaLabel(null);
     const reader = new FileReader();
     reader.onload = async () => {
       const dataUrl = String(reader.result || "");
-      const base64 = dataUrl.split(",")[1];
-      setUploadedName(file.name);
-      setUploadedPreviewUrl(dataUrl);
-      setLoading(true);
-      setResult(null);
-      setErrorMsg(null);
-      setCopied(false);
-      setActiveTab("overview");
-
-      try {
-        await animatePipeline();
-        const res = await fetch("/api/analyze", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            imageBase64: base64,
-            imageMime: file.type || "image/png",
-            fileName: file.name,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setErrorMsg(data.error || "Could not analyze this image.");
-        } else {
-          const audit = data as AnalysisResult;
-          hydrateAudit(audit);
-          saveToHistory(audit);
-        }
-      } catch {
-        setErrorMsg("Network error while uploading the bill image.");
-      } finally {
-        setActiveStep(-1);
-        setLoading(false);
-      }
+      await submitImagePayload(dataUrl, file.type || "image/png", file.name);
     };
     reader.readAsDataURL(file);
   }
@@ -244,7 +301,6 @@ export default function Home() {
         ? prev.filter((item) => item !== label)
         : [...prev, label];
 
-      // Keep dispute email synced with selected disputable items
       const sym = result.currency || "$";
       const activeItems = result.bill.lineItems.filter(
         (i) => i.disputable && !next.includes(i.label)
@@ -315,6 +371,7 @@ export default function Home() {
     : "#";
 
   const verification = result?.verification;
+  const trace = result?.pipelineTrace ?? [];
 
   return (
     <main
@@ -446,14 +503,14 @@ export default function Home() {
               <div className="max-w-3xl">
                 <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-950/60 px-3.5 py-1 text-xs font-semibold text-emerald-200">
                   <span className="h-2 w-2 rounded-full bg-amber-400" />
-                  Free • English &amp; Hebrew • Self-Verifying AI + ML
+                  Free • PDF &amp; Image • English &amp; Hebrew • Self-Verifying AI + ML
                 </div>
                 <h2 className="text-3xl font-black tracking-tight sm:text-5xl">
                   Stop overpaying on your{" "}
                   <span className="text-emerald-300">electricity bill.</span>
                 </h2>
                 <p className="mt-4 max-w-2xl text-sm leading-relaxed text-emerald-100/90 sm:text-base">
-                  Drop a screenshot of your utility bill—or test a 1-click sample
+                  Drop a PDF or screenshot of your utility bill—or test a 1-click sample
                   below—to uncover hidden riders, verify every line-item sum,
                   forecast 12-month savings, and draft a ready-to-send dispute email.
                 </p>
@@ -486,9 +543,12 @@ export default function Home() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
+                    accept="application/pdf,.pdf,image/png,image/jpeg,image/webp"
                     className="hidden"
-                    onChange={(e) => handleFile(e.target.files?.[0])}
+                    onChange={(e) => {
+                      handleFile(e.target.files?.[0]);
+                      e.target.value = "";
+                    }}
                   />
                   <div className="flex h-13 w-13 items-center justify-center rounded-2xl bg-teal-700 text-white shadow-sm transition group-hover:scale-105">
                     <Upload className="h-6 w-6" />
@@ -499,11 +559,11 @@ export default function Home() {
                       darkMode ? "text-zinc-400" : "text-zinc-500"
                     }`}
                   >
-                    PNG, JPG, or WebP (max 4 MB). Reads English &amp; Hebrew bills
-                    with automatic ₪ / $ / € / £ detection.
+                    PDF (auto-stitched up to 2 pages), PNG, JPG, or WebP. Reads
+                    English &amp; Hebrew bills with automatic ₪ / $ / € / £ detection.
                   </p>
                   <span className="mt-5 rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition group-hover:bg-emerald-700">
-                    Choose File
+                    Choose PDF or Image
                   </span>
                 </div>
               </div>
@@ -569,6 +629,7 @@ export default function Home() {
               darkMode={darkMode}
               onSelect={(audit) => {
                 setUploadedPreviewUrl(null);
+                setPdfMetaLabel(null);
                 hydrateAudit(audit.result);
                 setActiveTab("overview");
               }}
@@ -582,19 +643,19 @@ export default function Home() {
                   icon: ScanEye,
                   accent: "text-teal-600",
                   title: "1. Vision + Math Check",
-                  desc: "Nemotron 3.5 Super VL extracts tariffs & riders, then auto-verifies line sums against your total.",
+                  desc: "Nemotron 3.5 Super VL extracts tariffs & riders from PDFs or photos, then auto-verifies line sums.",
                 },
                 {
                   icon: Brain,
                   accent: "text-amber-600",
                   title: "2. ML Anomaly & Forecast",
-                  desc: "Isolation Forest & Gradient Boosting score overcharge risk and project 12-month savings.",
+                  desc: "Trained baseline statistics & seasonal curves score overcharge risk and project 12-month savings.",
                 },
                 {
                   icon: Mail,
                   accent: "text-emerald-600",
                   title: "3. Clear Action",
-                  desc: "Tavily verifies live rates while WattWise explains your bill simply and drafts your dispute email.",
+                  desc: "Tavily verifies live rates in parallel while Nemotron Lightning drafts your plain-English dispute email.",
                 },
               ].map((item) => {
                 const Icon = item.icon;
@@ -699,6 +760,20 @@ export default function Home() {
                           : `Needs Review • ${verification.confidenceScore}%`}
                       </button>
                     )}
+                    {trace.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTrace((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold transition ${
+                          darkMode
+                            ? "bg-zinc-800 text-zinc-200 hover:bg-zinc-700"
+                            : "bg-stone-100 text-zinc-700 hover:bg-stone-200"
+                        }`}
+                      >
+                        <Activity className="h-3.5 w-3.5 text-teal-600" />
+                        Trace • {result.totalDurationMs ?? 0}ms
+                      </button>
+                    )}
                   </div>
                   <p className={`mt-1 text-xs ${darkMode ? "text-zinc-400" : "text-zinc-500"}`}>
                     {result.bill.period} • {result.bill.kwhUsed} kWh • Current Bill:{" "}
@@ -738,6 +813,56 @@ export default function Home() {
                 </div>
               )}
 
+              {/* Expandable Live Agent Pipeline Trace */}
+              {trace.length > 0 && showTrace && (
+                <div
+                  className={`mt-4 space-y-2 rounded-xl border p-4 ${
+                    darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider opacity-70">
+                    <span>Agent Execution Trace</span>
+                    <span className="font-mono">Total: {result.totalDurationMs}ms</span>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {trace.map((step) => (
+                      <div
+                        key={step.id}
+                        className={`rounded-lg border p-3 text-xs ${
+                          darkMode ? "border-zinc-800 bg-[#11181c]" : "border-zinc-200 bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold">{step.label}</span>
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                step.status === "completed"
+                                  ? "bg-emerald-600/15 text-emerald-600"
+                                  : step.status === "repaired"
+                                  ? "bg-teal-600/15 text-teal-600"
+                                  : "bg-amber-500/15 text-amber-600"
+                              }`}
+                            >
+                              {step.status}
+                            </span>
+                            <span className="font-mono text-[10px] opacity-65">
+                              {step.durationMs}ms
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-1 opacity-75">{step.detail}</p>
+                        {step.model && (
+                          <p className="mt-1 font-mono text-[10px] text-teal-600">
+                            {step.model}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {result.note && (
                 <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs font-medium text-amber-600 dark:text-amber-400">
                   {result.note}
@@ -768,7 +893,7 @@ export default function Home() {
                     <ShieldAlert className="h-4 w-4" /> ML Anomaly Score
                     <InfoTip
                       darkMode={darkMode}
-                      text="A 0–100 score from our Isolation Forest model. Higher means your rate or fees stand out as unusually expensive."
+                      text="Scored from trained dataset rate deviation, usage z-score, and disputable fee ratio."
                     />
                   </div>
                   <div className="mt-1.5 flex items-baseline gap-2">
@@ -779,6 +904,13 @@ export default function Home() {
                       / 100 ({result.anomalyLabel} Risk)
                     </span>
                   </div>
+                  {result.mlDiagnostics && (
+                    <div className="mt-1 font-mono text-[11px] opacity-65">
+                      Rate {result.mlDiagnostics.rateDeviationPct >= 0 ? "+" : ""}
+                      {result.mlDiagnostics.rateDeviationPct}% vs baseline • z=
+                      {result.mlDiagnostics.usageZScore}
+                    </div>
+                  )}
                 </div>
 
                 <div className={`rounded-xl border p-4 ${darkMode ? "border-zinc-800 bg-zinc-950/70" : "border-zinc-200 bg-stone-50"}`}>
@@ -865,11 +997,18 @@ export default function Home() {
                 >
                   {uploadedPreviewUrl && (
                     <section className={`rounded-2xl border p-6 ${cardClass}`}>
-                      <div className="mb-4 flex items-center gap-2">
-                        <Eye className="h-5 w-5 text-teal-600" />
-                        <h3 className="text-base font-bold">
-                          Side-by-Side Vision Extraction (Nemotron 3.5 Super VL)
-                        </h3>
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Eye className="h-5 w-5 text-teal-600" />
+                          <h3 className="text-base font-bold">
+                            Side-by-Side Vision Extraction (Nemotron 3.5 Super VL)
+                          </h3>
+                        </div>
+                        {pdfMetaLabel && (
+                          <span className="rounded-full bg-teal-600/15 px-2.5 py-0.5 text-[11px] font-bold text-teal-600">
+                            {pdfMetaLabel}
+                          </span>
+                        )}
                       </div>
                       <div className="grid gap-5 md:grid-cols-2">
                         <div className="overflow-hidden rounded-xl border border-zinc-700/30 bg-black/5">
