@@ -26,10 +26,11 @@ jobs:
         run: npm run build
       - name: Run ESLint
         id: lint
-        continue-on-error: true
         run: |
+          set +e
           npm run lint > lint-output.txt 2>&1
           EXIT_CODE=$?
+          set -e
           cat lint-output.txt
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
       - name: Comment ESLint errors on PR

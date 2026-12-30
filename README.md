@@ -96,7 +96,15 @@ docker build -t wattwise-ml ./ml
 docker run -p 8000:8000 wattwise-ml
 ```
 
-Verified ML metrics are stored in `src/lib/mlModelStats.json` and continuously validated by `.github/workflows/ci.yml`.
+Verified ML metrics are stored in `src/lib/mlModelStats.json` and continuously validated by `.github/workflows/ci.yml`:
+
+| Metric | Value | Notes |
+| :--- | :---: | :--- |
+| **Dataset** | `830` profiles | Real UCI Household Electric Power Consumption (12 months) |
+| **`GradientBoostingRegressor`** | **MAE `$4.39` · R² `0.9871`** | Held-out 80/20 split |
+| `LinearRegression` Baseline | MAE `$26.86` · R² `0.5572` | 6.1× higher error than GBDT on nonlinear seasonality |
+| **`IsolationForest` (held-out)** | **P `100%` · R `100%` · F1 `100%`** | Calibrated on dimensionless features (see `benchmarks/README.md` honesty note) |
+| **FastAPI `/predict` Latency** | `~30 ms` | Measured in CI dry-run (`benchmarks/eval.py --mode dry-run`) |
 
 ## 📄 License
 Open-sourced under the **MIT License**.
