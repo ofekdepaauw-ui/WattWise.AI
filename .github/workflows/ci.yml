@@ -15,15 +15,37 @@ jobs:
     name: Next.js Build & Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: "npm"
       - name: Install dependencies
         run: npm install --legacy-peer-deps
       - name: Build Next.js app
-        run: npm run build
+        id: build
+        run: |
+          set +e
+          npm run build > build-output.txt 2>&1
+          EXIT_CODE=$?
+          set -e
+          cat build-output.txt
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+      - name: Comment Next.js build errors on PR
+        if: github.event_name == 'pull_request' && steps.build.outputs.exit_code != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "### Next.js Build Output"
+            echo '```text'
+            tail -n 140 build-output.txt
+            echo '```'
+          } > build-comment.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file build-comment.md
+      - name: Fail if Next.js build failed
+        if: steps.build.outputs.exit_code != '0'
+        run: exit 1
       - name: Run ESLint
         id: lint
         run: |
@@ -41,7 +63,7 @@ jobs:
           {
             echo "### ESLint Output"
             echo '```text'
-            tail -n 120 lint-output.txt
+            tail -n 140 lint-output.txt
             echo '```'
           } > lint-comment.md
           gh pr comment "${{ github.event.pull_request.number }}" --body-file lint-comment.md
@@ -53,8 +75,8 @@ jobs:
     name: ML Training & Dry-Run Eval
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install ML dependencies

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000">
+  <rect width="800" height="1000" fill="#ffffff" />
+  <rect x="0" y="0" width="800" height="12" fill="#0f766e" />
+
+  <rect x="48" y="38" width="48" height="48" rx="10" fill="#d97706" />
+  <text x="72" y="70" text-anchor="middle" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="22" font-weight="900" fill="#ffffff">P</text>
+  <text x="112" y="60" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">PeakPower Utilities</text>
+  <text x="112" y="82" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">Time-of-Use (TOU) Tariff Statement</text>
+
+  <text x="752" y="58" text-anchor="end" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#0f766e">INVOICE #PP-2026-11</text>
+  <text x="752" y="79" text-anchor="end" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" fill="#475569">Billing Period: November 2026</text>
+
+  <line x1="48" y1="108" x2="752" y2="108" stroke="#cbd5e1" stroke-width="1.5" />
+
+  <rect x="48" y="130" width="340" height="114" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2" />
+  <text x="68" y="156" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#64748b">SERVICE ACCOUNT</text>
+  <text x="68" y="180" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Residential TOU Demo</text>
+  <text x="68" y="203" font-family="ui-monospace, monospace" font-size="13" fill="#334155">Meter #PP-902314</text>
+  <text x="68" y="225" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Plan: Evening Peak Tier (4 PM–9 PM)</text>
+
+  <rect x="412" y="130" width="340" height="114" rx="10" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.4" />
+  <rect x="432" y="146" width="124" height="24" rx="12" fill="#059669" />
+  <text x="494" y="162" text-anchor="middle" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="800" fill="#ffffff">ACTUAL READ</text>
+  <text x="432" y="196" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="600" fill="#065f46">Ending Meter Reading</text>
+  <text x="432" y="226" font-family="ui-monospace, monospace" font-size="24" font-weight="800" fill="#064e3b">29,450 kWh</text>
+
+  <rect x="48" y="264" width="704" height="64" rx="10" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1.2" />
+  <text x="72" y="289" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">TOTAL USAGE</text>
+  <text x="72" y="314" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#053b2c">690 kWh</text>
+  <text x="300" y="289" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">BLENDED RATE</text>
+  <text x="300" y="314" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#b45309">$0.290 / kWh</text>
+  <text x="545" y="289" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">REGIONAL AVG RATE</text>
+  <text x="545" y="314" font-family="ui-monospace, monospace" font-size="18" font-weight="700" fill="#0f172a">$0.170 / kWh</text>
+
+  <text x="64" y="388" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#475569">TIME-OF-USE CHARGES</text>
+  <text x="736" y="388" text-anchor="end" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#475569">AMOUNT ($)</text>
+  <line x1="48" y1="398" x2="752" y2="398" stroke="#053b2c" stroke-width="2" />
+
+  <!-- Row 1: y=410..480 -> bbox [410, 60, 480, 940] -->
+  <rect x="48" y="410" width="704" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="439" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Peak-Hour Energy (410 kWh @ $0.36)</text>
+  <text x="68" y="462" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">59% of monthly consumption billed during evening peak</text>
+  <text x="732" y="451" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#0f172a">$147.60</text>
+
+  <!-- Row 2: y=495..565 -> bbox [495, 60, 565, 940] -->
+  <rect x="48" y="495" width="704" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="524" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Off-Peak Energy (280 kWh @ $0.19)</text>
+  <text x="68" y="547" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Overnight &amp; weekend consumption</text>
+  <text x="732" y="536" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#0f172a">$53.20</text>
+
+  <!-- Row 3: y=580..650 -> bbox [580, 60, 650, 940] -->
+  <rect x="48" y="580" width="704" height="70" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.4" />
+  <text x="68" y="609" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#881337">Peak Demand Capacity Fee</text>
+  <text x="68" y="632" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#9f1239">Triggered by single evening spike • Avoidable on flat plan</text>
+  <text x="732" y="621" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#be123c">$21.00</text>
+
+  <!-- Row 4: y=665..735 -> bbox [665, 60, 735, 940] -->
+  <rect x="48" y="665" width="704" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="694" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Regulatory Compliance Tax</text>
+  <text x="68" y="717" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Statutory state energy regulatory assessment</text>
+  <text x="732" y="706" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#0f172a">$9.35</text>
+
+  <rect x="48" y="775" width="704" height="80" rx="12" fill="#053b2c" />
+  <text x="74" y="809" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="700" fill="#a7f3d0">TOTAL AMOUNT DUE</text>
+  <text x="74" y="836" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#d1fae5">Due Date: December 18, 2026</text>
+  <text x="726" y="828" text-anchor="end" font-family="ui-monospace, monospace" font-size="34" font-weight="900" fill="#ffffff">$231.15</text>
+
+  <line x1="48" y1="920" x2="752" y2="920" stroke="#e2e8f0" stroke-width="1" />
+  <text x="400" y="952" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" letter-spacing="1.5" fill="#94a3b8">DEMO SAMPLE • NO REAL PII • WATTWISE.AI VISUAL EVIDENCE PREVIEW</text>
+</svg>

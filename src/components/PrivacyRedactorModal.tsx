@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ShieldCheck, Undo2, RotateCcw, X } from "lucide-react";
+import { TRANSLATIONS, type UiLang } from "@/lib/i18n";
 
 interface Rect {
   x: number;
@@ -14,6 +15,7 @@ interface PrivacyRedactorModalProps {
   imageDataUrl: string;
   fileName: string;
   darkMode: boolean;
+  uiLang?: UiLang;
   onCancel: () => void;
   onConfirm: (redactedDataUrl: string) => void;
 }
@@ -22,9 +24,11 @@ export default function PrivacyRedactorModal({
   imageDataUrl,
   fileName,
   darkMode,
+  uiLang = "en",
   onCancel,
   onConfirm,
 }: PrivacyRedactorModalProps) {
+  const t = TRANSLATIONS[uiLang].redactor;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [rects, setRects] = useState<Rect[]>([]);
@@ -40,6 +44,14 @@ export default function PrivacyRedactorModal({
     };
     img.src = imageDataUrl;
   }, [imageDataUrl]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onCancel]);
 
   useEffect(() => {
     if (!loaded || !imgRef.current || !canvasRef.current) return;
@@ -120,7 +132,12 @@ export default function PrivacyRedactorModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={t.title}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+    >
       <div
         className={`flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border shadow-2xl ${
           darkMode
@@ -130,20 +147,18 @@ export default function PrivacyRedactorModal({
       >
         <div className="flex items-center justify-between border-b border-zinc-500/20 bg-[#053b2c] px-5 py-3.5 text-white">
           <div className="flex items-center gap-2.5">
-            <ShieldCheck className="h-5 w-5 text-emerald-300" />
+            <ShieldCheck className="h-5 w-5 shrink-0 text-emerald-300" />
             <div>
-              <h3 className="text-sm font-bold leading-tight">
-                Client-Side Privacy Redactor
-              </h3>
+              <h3 className="text-sm font-bold leading-tight">{t.title}</h3>
               <p className="text-[11px] text-emerald-200/85">
-                Drag rectangles over your name, address, or ID/account number before uploading {fileName}
+                {t.subtitlePrefix} {fileName}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onCancel}
-            aria-label="Close redactor"
+            aria-label={t.cancel}
             className="rounded-lg p-1.5 hover:bg-white/15"
           >
             <X className="h-4 w-4" />
@@ -163,7 +178,7 @@ export default function PrivacyRedactorModal({
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-500/20 px-5 py-3.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={rects.length === 0}
@@ -175,7 +190,7 @@ export default function PrivacyRedactorModal({
               }`}
             >
               <Undo2 className="h-3.5 w-3.5" />
-              Undo
+              {t.undo}
             </button>
             <button
               type="button"
@@ -188,10 +203,10 @@ export default function PrivacyRedactorModal({
               }`}
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset
+              {t.reset}
             </button>
-            <span className="ml-1 text-[11px] opacity-65">
-              {rects.length} area{rects.length === 1 ? "" : "s"} redacted (stays in your browser)
+            <span className="text-[11px] opacity-65">
+              {rects.length} {t.areasRedacted}
             </span>
           </div>
 
@@ -205,14 +220,14 @@ export default function PrivacyRedactorModal({
                   : "border-zinc-300 hover:bg-stone-100"
               }`}
             >
-              Cancel
+              {t.cancel}
             </button>
             <button
               type="button"
               onClick={handleConfirm}
               className="rounded-full bg-emerald-600 px-5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700"
             >
-              Audit Redacted Image
+              {t.confirm}
             </button>
           </div>
         </div>
