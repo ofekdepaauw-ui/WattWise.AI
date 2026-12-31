@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000">
+  <rect width="800" height="1000" fill="#ffffff" />
+  <rect x="0" y="0" width="800" height="12" fill="#064e3b" />
+
+  <!-- Header -->
+  <rect x="48" y="38" width="48" height="48" rx="10" fill="#0f766e" />
+  <text x="72" y="70" text-anchor="middle" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="22" font-weight="900" fill="#ffffff">M</text>
+  <text x="112" y="60" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="22" font-weight="800" fill="#0f172a">MetroGrid Energy Co.</text>
+  <text x="112" y="82" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="#64748b">Residential Electric Service Statement</text>
+
+  <text x="752" y="58" text-anchor="end" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#0f766e">INVOICE #MG-2026-11</text>
+  <text x="752" y="79" text-anchor="end" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" fill="#475569">Billing Period: November 2026</text>
+
+  <line x1="48" y1="108" x2="752" y2="108" stroke="#cbd5e1" stroke-width="1.5" />
+
+  <!-- Account & Meter Read Cards -->
+  <rect x="48" y="130" width="340" height="114" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2" />
+  <text x="68" y="156" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#64748b">SERVICE ACCOUNT</text>
+  <text x="68" y="180" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Residential Demo Customer</text>
+  <text x="68" y="203" font-family="ui-monospace, monospace" font-size="13" fill="#334155">Meter #MG-448912</text>
+  <text x="68" y="225" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Plan: Standard Variable Residential</text>
+
+  <rect x="412" y="130" width="340" height="114" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" />
+  <rect x="432" y="146" width="144" height="24" rx="12" fill="#f59e0b" />
+  <text x="504" y="162" text-anchor="middle" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="800" fill="#18181b">ESTIMATED READ</text>
+  <text x="432" y="196" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="600" fill="#78350f">Billed Ending Meter Reading</text>
+  <text x="432" y="226" font-family="ui-monospace, monospace" font-size="24" font-weight="800" fill="#92400e">48,620 kWh</text>
+
+  <!-- Usage Strip -->
+  <rect x="48" y="264" width="704" height="64" rx="10" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1.2" />
+  <text x="72" y="289" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">USAGE BILLED</text>
+  <text x="72" y="314" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#053b2c">842 kWh</text>
+
+  <text x="300" y="289" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">RATE PER KWH</text>
+  <text x="300" y="314" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#b45309">$0.240 / kWh</text>
+
+  <text x="545" y="289" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">REGIONAL AVG RATE</text>
+  <text x="545" y="314" font-family="ui-monospace, monospace" font-size="18" font-weight="700" fill="#0f172a">$0.160 / kWh</text>
+
+  <!-- Table Header -->
+  <text x="64" y="368" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#475569">CHARGE DESCRIPTION</text>
+  <text x="736" y="368" text-anchor="end" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#475569">AMOUNT ($)</text>
+  <line x1="48" y1="378" x2="752" y2="378" stroke="#053b2c" stroke-width="2" />
+
+  <!-- Row 1: y=390..452 -> bbox [390, 60, 452, 940] -->
+  <rect x="48" y="390" width="704" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="416" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Base Energy Supply (842 kWh @ $0.24)</text>
+  <text x="68" y="437" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Variable supply tier • Above regional benchmark ($0.16/kWh)</text>
+  <text x="732" y="427" text-anchor="end" font-family="ui-monospace, monospace" font-size="17" font-weight="800" fill="#0f172a">$202.08</text>
+
+  <!-- Row 2: y=464..526 -> bbox [464, 60, 526, 940] -->
+  <rect x="48" y="464" width="704" height="62" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.3" />
+  <text x="68" y="490" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#881337">Grid Stabilization Rider</text>
+  <text x="68" y="511" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#9f1239">Optional third-party surcharge rider</text>
+  <text x="732" y="501" text-anchor="end" font-family="ui-monospace, monospace" font-size="17" font-weight="800" fill="#be123c">$18.50</text>
+
+  <!-- Row 3: y=538..600 -> bbox [538, 60, 600, 940] -->
+  <rect x="48" y="538" width="704" height="62" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.3" />
+  <text x="68" y="564" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#881337">Transmission Recovery Fee</text>
+  <text x="68" y="585" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#9f1239">Overlaps with standard base delivery charge</text>
+  <text x="732" y="575" text-anchor="end" font-family="ui-monospace, monospace" font-size="17" font-weight="800" fill="#be123c">$14.20</text>
+
+  <!-- Row 4: y=612..674 -> bbox [612, 60, 674, 940] -->
+  <rect x="48" y="612" width="704" height="62" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.3" />
+  <text x="68" y="638" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#881337">Account Maintenance Charge</text>
+  <text x="68" y="659" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#9f1239">Waivable with paperless autopay enrollment</text>
+  <text x="732" y="649" text-anchor="end" font-family="ui-monospace, monospace" font-size="17" font-weight="800" fill="#be123c">$6.95</text>
+
+  <!-- Row 5: y=686..748 -> bbox [686, 60, 748, 940] -->
+  <rect x="48" y="686" width="704" height="62" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="712" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a">State &amp; Local Tax</text>
+  <text x="68" y="733" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Statutory municipal utility tax</text>
+  <text x="732" y="723" text-anchor="end" font-family="ui-monospace, monospace" font-size="17" font-weight="800" fill="#0f172a">$6.67</text>
+
+  <!-- Total -->
+  <rect x="48" y="780" width="704" height="75" rx="12" fill="#053b2c" />
+  <text x="74" y="813" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="700" fill="#a7f3d0">TOTAL AMOUNT DUE</text>
+  <text x="74" y="836" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#d1fae5">Due Date: December 12, 2026</text>
+  <text x="726" y="830" text-anchor="end" font-family="ui-monospace, monospace" font-size="34" font-weight="900" fill="#ffffff">$248.40</text>
+
+  <line x1="48" y1="920" x2="752" y2="920" stroke="#e2e8f0" stroke-width="1" />
+  <text x="400" y="952" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" letter-spacing="1.5" fill="#94a3b8">DEMO SAMPLE • NO REAL PII • WATTWISE.AI VISUAL EVIDENCE PREVIEW</text>
+</svg>

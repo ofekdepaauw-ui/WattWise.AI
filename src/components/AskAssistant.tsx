@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MessageCircle, X, Send, Zap, Loader2 } from "lucide-react";
 import type { AnalysisResult } from "@/app/api/analyze/route";
+import { TRANSLATIONS, type UiLang } from "@/lib/i18n";
 
 interface Message {
   role: "assistant" | "user";
@@ -13,28 +14,33 @@ interface Message {
 interface AskAssistantProps {
   result: AnalysisResult;
   darkMode: boolean;
+  uiLang?: UiLang;
 }
 
-const STARTER_QUESTIONS = [
-  "Why is my bill so high?",
-  "Any follow-up advice on this report?",
-  "How do I lower peak costs?",
-];
-
-export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
+export default function AskAssistant({
+  result,
+  darkMode,
+  uiLang = "en",
+}: AskAssistantProps) {
+  const t = TRANSLATIONS[uiLang].assistant;
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     {
       role: "assistant",
-      text: `Hi! I've audited your ${result.bill.provider} bill. Ask me anything about your charges, tariffs, or follow-up advice for this report.`,
+      text: `${t.welcomePrefix} ${result.bill.provider} ${t.welcomeSuffix}`,
     },
   ]);
 
   const scrollBoxRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
+
+  const starters =
+    result.meterCrossCheck?.status === "overbilled"
+      ? [t.meterStarter, ...t.starters.slice(0, 2)]
+      : t.starters;
 
   function handleScroll() {
     const el = scrollBoxRef.current;
@@ -76,6 +82,12 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
             recommendedPlan: result.bill.recommendedPlanName,
             lineItems: result.bill.lineItems,
             meterCrossCheck: result.meterCrossCheck,
+            verification: {
+              status: result.verification.status,
+              confidenceScore: result.verification.confidenceScore,
+              deltaAmount: result.verification.deltaAmount,
+            },
+            liveMarketBenchmark: result.liveMarketBenchmark,
             tavilySources: result.tavilySources,
             driftAlert: result.driftAlert,
           },
@@ -84,7 +96,13 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
       const data = await res.json();
       setMessages((prev) => [
         ...prev,
-        { role: "assistant", text: data.answer || "Sorry, I couldn't answer that right now." },
+        {
+          role: "assistant",
+          text:
+            data.answer ||
+            data.error ||
+            "Sorry, I couldn't answer that right now.",
+        },
       ]);
     } catch {
       setMessages((prev) => [
@@ -97,7 +115,11 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
   }
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div
+      className={`fixed bottom-5 z-40 ${
+        uiLang === "he" ? "left-5" : "right-5"
+      }`}
+    >
       <AnimatePresence>
         {open && (
           <motion.div
@@ -117,9 +139,9 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
                   <Zap className="h-4 w-4" />
                 </div>
                 <div>
-                  <div className="text-sm font-bold leading-none">WattWise Assistant</div>
+                  <div className="text-sm font-bold leading-none">{t.title}</div>
                   <div className="mt-0.5 text-[10px] text-emerald-200/80">
-                    Bill &amp; energy consultant • On-topic only
+                    {t.subtitle}
                   </div>
                 </div>
               </div>
@@ -127,7 +149,7 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
                 type="button"
                 onClick={() => setOpen(false)}
                 className="rounded-lg p-1 hover:bg-white/15"
-                aria-label="Close assistant"
+                aria-label={t.close}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -160,7 +182,7 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
               {sending && (
                 <div className="flex items-center gap-2 text-xs opacity-65">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-500" />
-                  Checking your report...
+                  {t.checking}
                 </div>
               )}
               <div ref={bottomRef} />
@@ -168,7 +190,7 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
 
             {/* Quick Starters */}
             <div className="flex flex-wrap gap-1.5 px-3 pb-2">
-              {STARTER_QUESTIONS.map((q) => (
+              {starters.map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -198,7 +220,7 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
               <input
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about your bill or report..."
+                placeholder={t.placeholder}
                 className={`flex-1 rounded-xl border px-3 py-2 text-xs outline-none ${
                   darkMode
                     ? "border-zinc-700 bg-zinc-900 text-white placeholder:text-zinc-500 focus:border-emerald-500"
@@ -208,7 +230,8 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
-                className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#064e3b] text-white transition hover:bg-emerald-700 disabled:opacity-40"
+                aria-label="Send message"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#064e3b] text-white transition hover:bg-emerald-700 disabled:opacity-40"
               >
                 <Send className="h-3.5 w-3.5" />
               </button>
@@ -226,7 +249,7 @@ export default function AskAssistant({ result, darkMode }: AskAssistantProps) {
         className="flex items-center gap-2 rounded-full border border-emerald-700/40 bg-[#053b2c] px-5 py-3 text-sm font-bold text-white shadow-[0_12px_30px_rgba(5,59,44,0.4)] transition hover:bg-[#064e3b]"
       >
         <MessageCircle className="h-4 w-4 text-emerald-300" />
-        {open ? "Close" : "Ask Assistant"}
+        {open ? t.close : t.askBtn}
       </motion.button>
     </div>
   );

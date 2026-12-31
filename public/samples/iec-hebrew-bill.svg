@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1000" width="800" height="1000">
+  <rect width="800" height="1000" fill="#ffffff" />
+  <rect x="0" y="0" width="800" height="12" fill="#053b2c" />
+
+  <!-- Header -->
+  <rect x="48" y="38" width="48" height="48" rx="10" fill="#053b2c" />
+  <path d="M74 49L62 64h9l-3 13 13-16h-9l2-12z" fill="#34d399" />
+  <text x="112" y="60" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="22" font-weight="800" fill="#053b2c">חברת החשמל לישראל</text>
+  <text x="112" y="82" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="600" fill="#475569">Israel Electric Corp • חשבון חשמל ביתי</text>
+
+  <text x="752" y="58" text-anchor="end" font-family="ui-monospace, monospace" font-size="12" font-weight="700" fill="#0f766e">STATEMENT #IEC-2026-11</text>
+  <text x="752" y="79" text-anchor="end" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" fill="#475569">נובמבר 2026 / November 2026</text>
+
+  <line x1="48" y1="108" x2="752" y2="108" stroke="#cbd5e1" stroke-width="1.5" />
+
+  <!-- Meter & Reading Metadata Grid -->
+  <rect x="48" y="130" width="340" height="118" rx="10" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1.2" />
+  <text x="68" y="158" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#64748b">CUSTOMER / ACCOUNT</text>
+  <text x="68" y="182" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Residential Demo Household</text>
+  <text x="68" y="206" font-family="ui-monospace, monospace" font-size="13" fill="#334155">Meter S/N: IEC-7749201</text>
+  <text x="68" y="228" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Tariff: Domestic Single-Phase (ביתי)</text>
+
+  <rect x="412" y="130" width="340" height="118" rx="10" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5" />
+  <rect x="432" y="148" width="212" height="26" rx="13" fill="#f59e0b" />
+  <text x="538" y="166" text-anchor="middle" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#18181b">סוג קריאה: הערכה (ESTIMATED)</text>
+  <text x="432" y="200" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="600" fill="#78350f">Billed Ending Reading (קריאה מוערכת)</text>
+  <text x="432" y="228" font-family="ui-monospace, monospace" font-size="22" font-weight="800" fill="#92400e">32,410 kWh</text>
+
+  <!-- Usage Strip -->
+  <rect x="48" y="270" width="704" height="68" rx="10" fill="#f0fdfa" stroke="#99f6e4" stroke-width="1.2" />
+  <text x="72" y="297" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">PERIOD CONSUMPTION</text>
+  <text x="72" y="322" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#053b2c">740 kWh (קוט"ש)</text>
+
+  <text x="310" y="297" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">PREVIOUS READING</text>
+  <text x="310" y="322" font-family="ui-monospace, monospace" font-size="18" font-weight="700" fill="#0f172a">31,670 kWh</text>
+
+  <text x="560" y="297" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" font-weight="700" fill="#0f766e">UNIT RATE (INCL. VAT EST.)</text>
+  <text x="560" y="322" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#053b2c">₪0.640 / kWh</text>
+
+  <!-- Table Header -->
+  <text x="64" y="388" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#475569">ITEMIZED CHARGES • פירוט חיובים</text>
+  <text x="736" y="388" text-anchor="end" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" font-weight="800" fill="#475569">AMOUNT (₪)</text>
+  <line x1="48" y1="398" x2="752" y2="398" stroke="#053b2c" stroke-width="2" />
+
+  <!-- Row 1: y=410..480 -> bbox [410, 60, 480, 940] -->
+  <rect x="48" y="410" width="704" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="439" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Base Energy Supply (צריכת חשמל — 740 kWh, ex-VAT)</text>
+  <text x="68" y="462" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Estimated reading (הערכה) • Regulated generation tariff</text>
+  <text x="732" y="451" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#0f172a">₪429.72</text>
+
+  <!-- Row 2: y=495..565 -> bbox [495, 60, 565, 940] -->
+  <rect x="48" y="495" width="704" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="524" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">Fixed Distribution Charge (תשלום קבוע ושימוש ברשת)</text>
+  <text x="68" y="547" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Regulated grid connection and distribution charge</text>
+  <text x="732" y="536" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#0f172a">₪18.60</text>
+
+  <!-- Row 3: y=580..650 -> bbox [580, 60, 650, 940] (Disputable!) -->
+  <rect x="48" y="580" width="704" height="70" rx="8" fill="#fff1f2" stroke="#fda4af" stroke-width="1.4" />
+  <text x="68" y="609" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#881337">Optional Green-Energy Add-On (חבילת חשמל ירוק אופציונלית)</text>
+  <text x="68" y="632" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#9f1239">Optional promotional rider • Eligible for cancellation</text>
+  <text x="732" y="621" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#be123c">₪24.90</text>
+
+  <!-- Row 4: y=665..735 -> bbox [665, 60, 735, 940] -->
+  <rect x="48" y="665" width="704" height="70" rx="8" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1" />
+  <text x="68" y="694" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="16" font-weight="700" fill="#0f172a">VAT 18% (מע"מ 18%)</text>
+  <text x="68" y="717" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#64748b">Statutory Israeli Value Added Tax on ₪473.22 subtotal</text>
+  <text x="732" y="706" text-anchor="end" font-family="ui-monospace, monospace" font-size="18" font-weight="800" fill="#0f172a">₪85.18</text>
+
+  <!-- Total Box -->
+  <rect x="48" y="775" width="704" height="80" rx="12" fill="#053b2c" />
+  <text x="74" y="809" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="13" font-weight="700" fill="#a7f3d0">TOTAL DUE • סה"כ לתשלום</text>
+  <text x="74" y="836" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="12" fill="#d1fae5">Includes 18% VAT • Due Date: Dec 15, 2026</text>
+  <text x="726" y="828" text-anchor="end" font-family="ui-monospace, monospace" font-size="34" font-weight="900" fill="#ffffff">₪558.40</text>
+
+  <!-- Footer -->
+  <line x1="48" y1="920" x2="752" y2="920" stroke="#e2e8f0" stroke-width="1" />
+  <text x="400" y="952" text-anchor="middle" font-family="ui-monospace, monospace" font-size="11" font-weight="700" letter-spacing="1.5" fill="#94a3b8">DEMO SAMPLE • NO REAL PII • WATTWISE.AI VISUAL EVIDENCE PREVIEW</text>
+  <text x="400" y="974" text-anchor="middle" font-family="system-ui, -apple-system, Arial, sans-serif" font-size="11" fill="#94a3b8">Synthetic statement illustrating Hebrew RTL + estimated reading (הערכה) auditing</text>
+</svg>
