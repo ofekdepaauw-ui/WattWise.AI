@@ -39,21 +39,21 @@ export default function Navbar({
           : "border-zinc-200/80 bg-white/92"
       }`}
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-col gap-2 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-3">
         <button
           type="button"
           onClick={onResetHome}
           className="flex items-center gap-2.5 text-start"
         >
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#053b2c] text-emerald-300 shadow-sm ring-1 ring-emerald-400/25">
-            <Zap className="h-5 w-5" />
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#053b2c] text-emerald-300 shadow-sm ring-1 ring-emerald-400/25 sm:h-9 sm:w-9">
+            <Zap className="h-4.5 w-4.5 sm:h-5 sm:w-5" />
           </div>
           <div>
-            <span className="block text-base font-extrabold leading-none tracking-tight">
+            <span className="block text-sm font-extrabold leading-none tracking-tight sm:text-base">
               {t.brandName}
             </span>
             <span
-              className={`mt-0.5 block text-[11px] font-medium ${
+              className={`mt-0.5 block text-[10px] font-medium sm:text-[11px] ${
                 darkMode ? "text-zinc-400" : "text-zinc-500"
               }`}
             >
@@ -62,13 +62,14 @@ export default function Navbar({
           </div>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           {hasResult && !loading && (
             <>
               <button
                 type="button"
                 onClick={onPrint}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                aria-label={t.nav.printPdf}
+                className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition sm:px-3 sm:py-1.5 sm:text-xs ${
                   darkMode
                     ? "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-teal-500"
                     : "border-zinc-300 bg-white text-zinc-700 hover:border-teal-600"
@@ -80,14 +81,14 @@ export default function Navbar({
               <button
                 type="button"
                 onClick={onResetHome}
-                className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+                className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs ${
                   darkMode
                     ? "border-zinc-700 bg-zinc-900 text-zinc-200 hover:border-emerald-500"
                     : "border-zinc-300 bg-white text-zinc-700 hover:border-emerald-600"
                 }`}
               >
                 <BackIcon className="h-3.5 w-3.5" />
-                {t.nav.newAudit}
+                <span>{t.nav.newAudit}</span>
               </button>
             </>
           )}
@@ -96,7 +97,7 @@ export default function Navbar({
           <div
             role="group"
             aria-label="Interface language"
-            className={`inline-flex items-center rounded-full border p-0.5 text-xs font-bold ${
+            className={`inline-flex items-center rounded-full border p-0.5 text-[11px] font-bold sm:text-xs ${
               darkMode
                 ? "border-zinc-700 bg-zinc-900"
                 : "border-zinc-300 bg-stone-100"
@@ -106,7 +107,7 @@ export default function Navbar({
               type="button"
               onClick={() => onChangeLang("en")}
               aria-pressed={uiLang === "en"}
-              className={`rounded-full px-2.5 py-1 transition ${
+              className={`rounded-full px-2 py-0.5 transition sm:px-2.5 sm:py-1 ${
                 uiLang === "en"
                   ? "bg-[#053b2c] text-white"
                   : darkMode
@@ -120,7 +121,7 @@ export default function Navbar({
               type="button"
               onClick={() => onChangeLang("he")}
               aria-pressed={uiLang === "he"}
-              className={`rounded-full px-2.5 py-1 transition ${
+              className={`rounded-full px-2 py-0.5 transition sm:px-2.5 sm:py-1 ${
                 uiLang === "he"
                   ? "bg-[#053b2c] text-white"
                   : darkMode
@@ -135,7 +136,7 @@ export default function Navbar({
           <button
             type="button"
             onClick={onToggleTheme}
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            className={`flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs ${
               darkMode
                 ? "border-zinc-700 bg-zinc-900 text-zinc-100 hover:border-emerald-500"
                 : "border-zinc-300 bg-white text-zinc-800 hover:border-emerald-600"
@@ -158,7 +159,8 @@ export default function Navbar({
             type="button"
             onClick={onToggleLargeText}
             aria-pressed={largeText}
-            className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
+            aria-label={t.nav.largeText}
+            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition sm:px-3 sm:py-1.5 sm:text-xs ${
               largeText
                 ? "border-emerald-600 bg-emerald-600 text-white"
                 : darkMode

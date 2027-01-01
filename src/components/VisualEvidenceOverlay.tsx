@@ -138,9 +138,9 @@ export default function VisualEvidenceOverlay({
                   } ${isHighlighted ? "z-20" : "z-10"} ${borderClass}`}
                   title={`${box.label}${box.amount ? ` (${box.amount})` : ""}`}
                 >
-                  {/* Numbered badge visible at all times for instant visual grounding */}
+                  {/* Numbered badge neatly inset so it never clips on small mobile screens */}
                   <span
-                    className={`pointer-events-none absolute -left-2 -top-2 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black shadow-sm ${tagClass}`}
+                    className={`pointer-events-none absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-black shadow-sm ${tagClass}`}
                   >
                     {idx + 1}
                   </span>
@@ -148,7 +148,7 @@ export default function VisualEvidenceOverlay({
                   {isHighlighted && (
                     <div
                       dir="ltr"
-                      className={`pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 max-w-[240px] truncate rounded-md px-2 py-0.5 text-[10px] font-bold shadow-lg ${tagClass}`}
+                      className={`pointer-events-none absolute bottom-full left-0 z-30 mb-1.5 max-w-[220px] truncate rounded-md px-2 py-0.5 text-[10px] font-bold shadow-lg ${tagClass}`}
                     >
                       {box.label}
                       {box.amount ? ` • ${box.amount}` : ""}
