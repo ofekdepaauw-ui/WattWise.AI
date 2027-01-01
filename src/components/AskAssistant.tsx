@@ -246,7 +246,7 @@ export default function AskAssistant({
         whileHover={{ scale: 1.03 }}
         whileTap={{ scale: 0.97 }}
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 rounded-full border border-emerald-700/40 bg-[#053b2c] px-5 py-3 text-sm font-bold text-white shadow-[0_12px_30px_rgba(5,59,44,0.4)] transition hover:bg-[#064e3b]"
+        className="flex items-center gap-1.5 rounded-full border border-emerald-700/40 bg-[#053b2c] px-3.5 py-2.5 text-xs font-bold text-white shadow-[0_10px_24px_rgba(5,59,44,0.38)] transition hover:bg-[#064e3b] sm:gap-2 sm:px-5 sm:py-3 sm:text-sm"
       >
         <MessageCircle className="h-4 w-4 text-emerald-300" />
         {open ? t.close : t.askBtn}

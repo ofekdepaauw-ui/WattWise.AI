@@ -57,7 +57,7 @@ export const SAMPLE_BILLS: SampleBill[] = [
     badge: "RTL + Meter",
     lineItems: [
       {
-        label: "Base Energy Supply (צריכת חשמל — 740 kWh, ex-VAT)",
+        label: "Base Energy Supply — 740 kWh, ex-VAT (צריכת חשמל)",
         amount: 429.72,
         category: "energy",
         note: "Billed on an estimated reading (הערכה) rather than an actual meter read (קריאה).",
@@ -71,7 +71,7 @@ export const SAMPLE_BILLS: SampleBill[] = [
         bbox: [495, 60, 565, 940],
       },
       {
-        label: "Optional Green-Energy Add-On (חבילת חשמל ירוק אופציונלית)",
+        label: "Optional Green-Energy Add-On (חבילת חשמל ירוק)",
         amount: 24.9,
         category: "surcharge",
         disputable: true,
@@ -79,7 +79,7 @@ export const SAMPLE_BILLS: SampleBill[] = [
         bbox: [580, 60, 650, 940],
       },
       {
-        label: 'VAT 18% (מע"מ 18%)',
+        label: 'VAT 18% (מע"מ)',
         amount: 85.18,
         category: "tax",
         note: "Statutory 18% Israeli Value Added Tax on ₪473.22 subtotal.",

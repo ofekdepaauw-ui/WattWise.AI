@@ -656,6 +656,10 @@ Never fabricate personal IDs or account numbers. Ensure lineItems amounts are pl
             }
           }
         } else {
+          bill = {
+            ...bill,
+            lineItems: bill.lineItems.map((item) => ({ ...item, bbox: undefined })),
+          };
           pushStep({
             id: "vision",
             label: "Multimodal Bill Extraction",
@@ -665,21 +669,37 @@ Never fabricate personal IDs or account numbers. Ensure lineItems amounts are pl
             model: "nvidia/Nemotron-3.5-Super-VL",
           });
         }
-      } catch {
-        note =
-          "Vision API call failed—showing fallback analysis. Verify your NEBIUS_API_KEY and image clarity.";
+      } catch (err) {
+        const status =
+          typeof err === "object" && err !== null && "status" in err
+            ? Number((err as { status?: unknown }).status)
+            : undefined;
+        const rawMsg =
+          err instanceof Error ? err.message : "Unknown vision error";
+        const safeMsg = rawMsg.replace(/Bearer\s+\S+/gi, "[redacted]").slice(0, 140);
+        const reason = status ? `HTTP ${status}: ${safeMsg}` : safeMsg;
+
+        bill = {
+          ...bill,
+          lineItems: bill.lineItems.map((item) => ({ ...item, bbox: undefined })),
+        };
+        note = `Vision API call failed (${reason})—showing fallback analysis.`;
         pushStep({
           id: "vision",
           label: "Multimodal Bill Extraction",
           status: "fallback",
           durationMs: Date.now() - visionStart,
-          detail: "Vision request failed; switched to fallback analysis",
+          detail: `Vision error (${reason}); switched to fallback analysis`,
           model: "nvidia/Nemotron-3.5-Super-VL",
         });
       }
     } else {
+      bill = {
+        ...bill,
+        lineItems: bill.lineItems.map((item) => ({ ...item, bbox: undefined })),
+      };
       note =
-        "Uploaded in Demo Mode! Add your NEBIUS_API_KEY in .env.local or Vercel to extract real Hebrew/English bills live with Nemotron 3.5 Super VL.";
+        "Uploaded in Demo Mode! Add your NEBIUS_API_KEY in Vercel Environment Variables and Redeploy to extract real bills live with Nemotron 3.5 Super VL.";
       pushStep({
         id: "vision",
         label: "Multimodal Bill Extraction",
@@ -862,13 +882,21 @@ Never fabricate personal IDs or account numbers. Ensure lineItems amounts are pl
             });
           }
         }
-      } catch {
+      } catch (err) {
+        const status =
+          typeof err === "object" && err !== null && "status" in err
+            ? Number((err as { status?: unknown }).status)
+            : undefined;
+        const rawMsg =
+          err instanceof Error ? err.message : "Unknown meter vision error";
+        const safeMsg = rawMsg.replace(/Bearer\s+\S+/gi, "[redacted]").slice(0, 120);
+        const reason = status ? `HTTP ${status}: ${safeMsg}` : safeMsg;
         pushStep({
           id: "meter_crosscheck",
           label: "Multi-Image Meter Cross-Check",
           status: "fallback",
           durationMs: Date.now() - meterStart,
-          detail: "Meter vision check failed; skipped discrepancy adjustment",
+          detail: `Meter vision check failed (${reason}); skipped discrepancy adjustment`,
           model: "nvidia/Nemotron-3.5-Super-VL",
         });
       }
@@ -903,12 +931,14 @@ Never fabricate personal IDs or account numbers. Ensure lineItems amounts are pl
         meterSerialOnBill: bill.meterSerial || "DEMO-448912",
         meterSerialOnDevice: bill.meterSerial || "DEMO-448912",
         serialMatch: true,
-        meterDisplayBbox: bill.demoMeterDisplayBbox || [270, 200, 550, 800],
+        meterDisplayBbox: meterBase64
+          ? null
+          : bill.demoMeterDisplayBbox || [270, 200, 550, 800],
         explanation:
           status === "overbilled"
             ? `Demo preview: Utility billed an ${
                 bill.readingBasis === "estimated" ? "estimated (הערכה)" : "listed"
-              } reading of ${simulatedBilled.toLocaleString()} kWh vs. physical meter reading ${simulatedActual.toLocaleString()} kWh (${discrepancyKwh} kWh overbilled ≈ ${currency}${estimatedOverchargeAmount.toFixed(2)}). Add NEBIUS_API_KEY to read your real meter photo live.`
+              } reading of ${simulatedBilled.toLocaleString()} kWh vs. physical meter reading ${simulatedActual.toLocaleString()} kWh (${discrepancyKwh} kWh overbilled ≈ ${currency}${estimatedOverchargeAmount.toFixed(2)}). Add NEBIUS_API_KEY in Vercel and Redeploy to read your real meter photo live.`
             : `Demo preview: Physical meter reading (${simulatedActual.toLocaleString()} kWh) matches billed statement (${simulatedBilled.toLocaleString()} kWh) within normal tolerance.`,
       };
       pushStep({
